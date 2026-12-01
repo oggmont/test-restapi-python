@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/playlist-tracks-page.json",
+  "title": "GET /playlists/{id}/tracks and /playlists/shared/{token}/tracks",
+  "allOf": [ { "$ref": "common.json#/$defs/page" } ],
+  "required": ["playlist_id", "version"],
+  "properties": {
+    "playlist_id": { "$ref": "common.json#/$defs/id" },
+    "version": { "$ref": "common.json#/$defs/id" },
+    "items": {
+      "items": {
+        "type": "object",
+        "required": ["position", "added_at", "added_by", "track"],
+        "properties": {
+          "position": { "$ref": "common.json#/$defs/id" },
+          "added_at": { "$ref": "common.json#/$defs/timestamp" },
+          "added_by": { "$ref": "common.json#/$defs/nullable-user-ref" },
+          "track": { "$ref": "common.json#/$defs/track-card" }
+        }
+      }
+    }
+  }
+}

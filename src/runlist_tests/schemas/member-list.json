@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/member-list.json",
+  "title": "GET /artists/{slug}/members: one row per stint",
+  "type": "object",
+  "required": ["items"],
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["person_id", "name", "roles", "joined_year", "left_year"],
+        "properties": {
+          "person_id": { "$ref": "common.json#/$defs/id" },
+          "name": { "type": "string" },
+          "roles": { "type": "array", "items": { "type": "string" } },
+          "joined_year": { "$ref": "common.json#/$defs/year" },
+          "left_year": { "$ref": "common.json#/$defs/year" }
+        }
+      }
+    },
+    "total": { "$ref": "common.json#/$defs/count" }
+  }
+}

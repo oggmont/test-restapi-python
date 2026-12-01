@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/share-token.json",
+  "title": "POST /playlists/{id}/share-token",
+  "type": "object",
+  "required": ["share_token"],
+  "properties": { "share_token": { "$ref": "common.json#/$defs/uuid" } }
+}

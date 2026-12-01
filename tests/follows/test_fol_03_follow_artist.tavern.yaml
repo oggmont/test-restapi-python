@@ -1,0 +1,106 @@
+# T-FOL-03 PUT /me/following/artists/{slug}
+# Auth: ✓ · Covers: FOL-02, FOL-04, FOL-05 · Data: fresh
+# `artist_lock` serializes artist follows across xdist workers (an artist's follower_count is shared).
+---
+test_name: T-FOL-03-H1 follow an artist
+marks:
+  - usefixtures: [artist_lock, fresh, catalog]
+stages:
+  - name: follow {catalog.band2}
+    request:
+      url: "{base_url}/me/following/artists/{catalog.band2}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 204
+  - name: is_followed_by_me
+    request:
+      url: "{base_url}/artists/{catalog.band2}"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      json:
+        is_followed_by_me: true
+---
+test_name: T-FOL-03-H2 the counter goes up once
+marks:
+  - p3
+  - serial
+  - usefixtures: [artist_lock, fresh, catalog]
+stages:
+  - name: follower_count before
+    request:
+      url: "{base_url}/artists/{catalog.band2}"
+      method: GET
+    response:
+      status_code: 200
+      save:
+        json: {before: follower_count}
+  - name: follow
+    request:
+      url: "{base_url}/me/following/artists/{catalog.band2}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 204
+  - name: follow again
+    request:
+      url: "{base_url}/me/following/artists/{catalog.band2}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 204
+  - name: plus one
+    request:
+      url: "{base_url}/artists/{catalog.band2}"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:delta
+        extra_kwargs: {path: follower_count, before: "{before}", by: 1}
+---
+test_name: T-FOL-03-H3 idempotent
+marks:
+  - usefixtures: [artist_lock, fresh, catalog]
+stages:
+  - name: follow
+    request:
+      url: "{base_url}/me/following/artists/{catalog.band2}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 204
+  - name: the same again
+    request:
+      url: "{base_url}/me/following/artists/{catalog.band2}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 204
+---
+test_name: T-FOL-03-N1 unknown artist
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: missing slug
+    request:
+      url: "{base_url}/me/following/artists/{missing}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 404
+      json:
+        error: {code: not_found}
+---
+test_name: T-FOL-03-U1 no token
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/me/following/artists/pink-floyd"
+      method: PUT
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}

@@ -1,0 +1,163 @@
+# T-PLT-06 DELETE /playlists/{id}/tracks?track_id= (remove every occurrence)
+# Auth: owner, editor · Covers: PLT-11, PLT-12 · Data: pl_dup with {t1}, {t2}, {t1}, {t3}
+---
+test_name: T-PLT-06-H1 remove both occurrences
+marks:
+  - usefixtures: [pl_dup, owner, catalog]
+stages:
+  - name: the current ETag
+    request:
+      url: "{base_url}/playlists/{pl_dup}"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      save:
+        headers: {before: ETag}
+  - name: remove {catalog.t1}
+    request:
+      url: "{base_url}/playlists/{pl_dup}/tracks?track_id={catalog.t1}"
+      method: DELETE
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{before}"}
+    response:
+      status_code: 200
+      json:
+        removed: 2
+        version: !anyint
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: track-removed}
+        - function: runlist_tests.verify:etag_changed
+          extra_kwargs: {previous: "{before}"}
+  - name: the entries
+    request:
+      url: "{base_url}/playlists/{pl_dup}/tracks"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:track_order
+        extra_kwargs: {expected: ["{catalog.t2}", "{catalog.t3}"]}
+---
+test_name: T-PLT-06-H2 a track that isn't in the playlist (Q-T-03)
+marks:
+  - usefixtures: [pl_dup, owner, catalog]
+stages:
+  - name: remove {catalog.t5}
+    request:
+      url: "{base_url}/playlists/{pl_dup}/tracks?track_id={catalog.t5}"
+      method: DELETE
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_dup.etag}"}
+    response:
+      status_code: 200
+      json:
+        removed: 0
+---
+test_name: T-PLT-06-P2 no If-Match
+marks:
+  - usefixtures: [pl_dup, owner, catalog]
+stages:
+  - name: without If-Match
+    request:
+      url: "{base_url}/playlists/{pl_dup}/tracks?track_id={catalog.t1}"
+      method: DELETE
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 428
+      json:
+        error: {code: precondition_required}
+---
+test_name: T-PLT-06-P1 stale version
+marks:
+  - usefixtures: [pl_dup, owner, catalog]
+stages:
+  - name: If-Match stale
+    request:
+      url: "{base_url}/playlists/{pl_dup}/tracks?track_id={catalog.t1}"
+      method: DELETE
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{stale}"}
+    response:
+      status_code: 412
+      json:
+        error: {code: precondition_failed}
+---
+test_name: T-PLT-06-F1 a viewer can't remove
+marks:
+  - usefixtures: [pl_dup, viewer, catalog]
+stages:
+  - name: as viewer
+    request:
+      url: "{base_url}/playlists/{pl_dup}/tracks?track_id={catalog.t1}"
+      method: DELETE
+      headers: {Authorization: "Bearer {viewer.token}", If-Match: "{pl_dup.etag}"}
+    response:
+      status_code: 403
+      json:
+        error: {code: forbidden}
+---
+test_name: T-PLT-06-N2 stranger, private
+marks:
+  - usefixtures: [pl_dup, stranger, catalog]
+stages:
+  - name: as stranger
+    request:
+      url: "{base_url}/playlists/{pl_dup}/tracks?track_id={catalog.t1}"
+      method: DELETE
+      headers: {Authorization: "Bearer {stranger.token}", If-Match: "{pl_dup.etag}"}
+    response:
+      status_code: 404
+---
+test_name: T-PLT-06-I1 wrong type
+marks:
+  - usefixtures: [pl_dup, owner]
+stages:
+  - name: track_id=abc
+    request:
+      url: "{base_url}/playlists/{pl_dup}/tracks?track_id=abc"
+      method: DELETE
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_dup.etag}"}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-PLT-06-I2 not positive
+marks:
+  - usefixtures: [pl_dup, owner]
+stages:
+  - name: track_id=0
+    request:
+      url: "{base_url}/playlists/{pl_dup}/tracks?track_id=0"
+      method: DELETE
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_dup.etag}"}
+    response:
+      status_code: 422
+---
+test_name: T-PLT-06-E1 empty parameter
+marks:
+  - usefixtures: [pl_dup, owner]
+stages:
+  - name: track_id=
+    request:
+      url: "{base_url}/playlists/{pl_dup}/tracks?track_id="
+      method: DELETE
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_dup.etag}"}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-PLT-06-U1 no token
+marks:
+  - usefixtures: [pl_public, catalog]
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/playlists/{pl_public}/tracks?track_id={catalog.t1}"
+      method: DELETE
+      headers: {If-Match: '"1"'}
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}

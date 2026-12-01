@@ -1,0 +1,173 @@
+# T-PLT-01 GET /playlists/{id}/tracks
+# Auth: – / ✓ · Covers: PLT-03, PLT-04, GEN-11 · Data: fixture playlists
+---
+test_name: T-PLT-01-H1 entries in order, anon
+marks:
+  - usefixtures: [pl_public, owner, catalog]
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/playlists/{pl_public}/tracks"
+      method: GET
+    response:
+      status_code: 200
+      json:
+        playlist_id: !int "{pl_public.id}"
+        version: !anyint
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: playlist-tracks-page}
+        - function: runlist_tests.verify:track_order
+          extra_kwargs: {expected: ["{catalog.t1}", "{catalog.t2}", "{catalog.t3}"]}
+        - function: runlist_tests.verify:every
+          extra_kwargs: {path: "items[].added_by", key: username, value: "{owner}"}
+        - function: runlist_tests.verify:every_has
+          extra_kwargs: {path: "items[].track", keys: [track_id, name, duration_ms, duration, artists, album]}
+        - function: runlist_tests.verify:no_key
+          extra_kwargs: {path: "items[].track", key: is_liked}
+---
+test_name: T-PLT-01-H2 is_liked with a token
+marks:
+  - usefixtures: [pl_public, fresh, catalog]
+stages:
+  - name: fresh likes {catalog.t1}
+    request:
+      url: "{base_url}/me/tracks/{catalog.t1}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 204
+  - name: as fresh
+    request:
+      url: "{base_url}/playlists/{pl_public}/tracks"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:equals
+        extra_kwargs: {path: "items[].track.is_liked", expected: ["True", "False", "False"]}
+---
+test_name: T-PLT-01-H3 paging
+marks:
+  - usefixtures: [pl_public]
+stages:
+  - name: limit=2
+    request:
+      url: "{base_url}/playlists/{pl_public}/tracks"
+      method: GET
+      params: {limit: 2}
+    response:
+      status_code: 200
+      json:
+        total: 3
+      verify_response_with:
+        - function: runlist_tests.verify:count
+          extra_kwargs: {path: items, expected: 2}
+        - function: runlist_tests.verify:paged
+          extra_kwargs: {limit: 2}
+---
+test_name: T-PLT-01-H4 keyset cursor
+marks:
+  - usefixtures: [pl_public]
+stages:
+  - name: after_position=1
+    request:
+      url: "{base_url}/playlists/{pl_public}/tracks"
+      method: GET
+      params: {after_position: 1}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:value
+        extra_kwargs: {path: "items[0].position", expected: 2}
+---
+test_name: T-PLT-01-H5 a viewer opens private entries
+marks:
+  - usefixtures: [pl_shared, viewer]
+stages:
+  - name: as viewer
+    request:
+      url: "{base_url}/playlists/{pl_shared}/tracks"
+      method: GET
+      headers: {Authorization: "Bearer {viewer.token}"}
+    response:
+      status_code: 200
+---
+test_name: T-PLT-01-N2 private, anon or stranger
+marks:
+  - usefixtures: [pl_private, stranger]
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/playlists/{pl_private}/tracks"
+      method: GET
+    response:
+      status_code: 404
+  - name: as stranger
+    request:
+      url: "{base_url}/playlists/{pl_private}/tracks"
+      method: GET
+      headers: {Authorization: "Bearer {stranger.token}"}
+    response:
+      status_code: 404
+---
+test_name: T-PLT-01-N1 unknown ID
+stages:
+  - name: missing ID
+    request:
+      url: "{base_url}/playlists/{missing_id}/tracks"
+      method: GET
+    response:
+      status_code: 404
+      json:
+        error: {code: not_found}
+---
+test_name: T-PLT-01-I1 wrong type
+marks:
+  - usefixtures: [pl_public]
+stages:
+  - name: /playlists/abc/tracks
+    request:
+      url: "{base_url}/playlists/abc/tracks"
+      method: GET
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+  - name: after_position=abc
+    request:
+      url: "{base_url}/playlists/{pl_public}/tracks?after_position=abc"
+      method: GET
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-PLT-01-I2 out of range
+marks:
+  - usefixtures: [pl_public]
+  - parametrize:
+      key: query
+      vals: [after_position=-1, limit=0]
+stages:
+  - name: "?{query}"
+    request:
+      url: "{base_url}/playlists/{pl_public}/tracks?{query}"
+      method: GET
+    response:
+      status_code: 422
+---
+test_name: T-PLT-01-E1 empty playlist
+marks:
+  - usefixtures: [pl_empty, owner]
+stages:
+  - name: a new playlist with no tracks
+    request:
+      url: "{base_url}/playlists/{pl_empty}/tracks"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:empty_page

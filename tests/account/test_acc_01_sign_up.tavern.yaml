@@ -1,0 +1,288 @@
+# T-ACC-01 POST /users (sign up)
+# Auth: – · Covers: ACC-03 to ACC-08, AUTH-20 · Data: new usernames t{run}.s<n> (fixture `account`:
+# deleted after the test if it was created, also when the API should have refused it)
+---
+test_name: T-ACC-01-H1 sign up with every field
+marks:
+  - usefixtures: [account]
+stages:
+  - name: sign up
+    request:
+      url: "{base_url}/users"
+      method: POST
+      json:
+        username: "{account}"
+        display_name: Sofía López
+        email: "{account.email}"
+        password: "{pw}"
+        country_code: ES
+    response:
+      status_code: 201
+      json:
+        user_id: !anyint
+        username: "{account}"
+        display_name: Sofía López
+        country_code: ES
+        bio: null
+        avatar_url: null
+        is_verified: false
+        follower_count: 0
+        following_count: 0
+        created_at: !anystr
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: user-profile}
+        - function: runlist_tests.verify:header_endswith
+          extra_kwargs: {name: Location, suffix: "/api/v1/users/{account}"}
+---
+test_name: T-ACC-01-H2 without a country
+marks:
+  - usefixtures: [account]
+stages:
+  - name: sign up without country_code
+    request:
+      url: "{base_url}/users"
+      method: POST
+      json: {username: "{account}", display_name: No Country, email: "{account.email}", password: "{pw}"}
+    response:
+      status_code: 201
+      json:
+        country_code: null
+---
+test_name: T-ACC-01-H3 lower-case country is stored upper case
+marks:
+  - usefixtures: [account]
+stages:
+  - name: country_code es
+    request:
+      url: "{base_url}/users"
+      method: POST
+      json: {username: "{account}", display_name: Lower, email: "{account.email}", password: "{pw}", country_code: es}
+    response:
+      status_code: 201
+      json:
+        country_code: ES
+---
+test_name: T-ACC-01-H4 the new account can log in
+marks:
+  - usefixtures: [account]
+stages:
+  - name: sign up
+    request:
+      url: "{base_url}/users"
+      method: POST
+      json: {username: "{account}", display_name: New, email: "{account.email}", password: "{pw}"}
+    response:
+      status_code: 201
+  - name: log in
+    request:
+      url: "{base_url}/auth/login"
+      method: POST
+      json: {username: "{account}", password: "{pw}"}
+    response:
+      status_code: 200
+---
+test_name: T-ACC-01-I1 username with invalid characters
+marks:
+  - usefixtures: [account]
+stages:
+  - name: username Bad Name!
+    request:
+      url: "{base_url}/users"
+      method: POST
+      json: {username: Bad Name!, display_name: Bad, email: "{account.email}", password: "{pw}"}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {fields: [username]}
+---
+test_name: T-ACC-01-I2 username too short or too long
+marks:
+  - usefixtures: [account]
+stages:
+  - name: two characters
+    request:
+      url: "{base_url}/users"
+      method: POST
+      json: {username: ab, display_name: Short, email: "{account.email}", password: "{pw}"}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {fields: [username]}
+  - name: 31 characters
+    request:
+      url: "{base_url}/users"
+      method: POST
+      json: {username: "{text.a31}", display_name: Long, email: "{account.email}", password: "{pw}"}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {fields: [username]}
+---
+test_name: T-ACC-01-I3 invalid email
+marks:
+  - usefixtures: [account]
+stages:
+  - name: email not-an-email
+    request:
+      url: "{base_url}/users"
+      method: POST
+      json: {username: "{account}", display_name: Mail, email: not-an-email, password: "{pw}"}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {fields: [email]}
+---
+test_name: T-ACC-01-I4 unknown country
+marks:
+  - usefixtures: [account]
+stages:
+  - name: country_code ZZ
+    request:
+      url: "{base_url}/users"
+      method: POST
+      json: {username: "{account}", display_name: Nowhere, email: "{account.email}", password: "{pw}", country_code: ZZ}
+    response:
+      status_code: 422
+      json:
+        error: {code: unknown_country}
+---
+test_name: T-ACC-01-I5 password too short (D-T-01, status and field)
+marks:
+  - usefixtures: [account]
+stages:
+  - name: 7 characters
+    request:
+      url: "{base_url}/users"
+      method: POST
+      json: {username: "{account}", display_name: Weak, email: "{account.email}", password: Short-7}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {fields: [password]}
+---
+test_name: T-ACC-01-I6 password over 72 bytes but not 72 characters
+marks:
+  - usefixtures: [account]
+stages:
+  - name: 37 × é (74 bytes)
+    request:
+      url: "{base_url}/users"
+      method: POST
+      json: {username: "{account}", display_name: Bytes, email: "{account.email}", password: "{text.e37}"}
+    response:
+      status_code: 422
+      json:
+        error: {code: password_too_long}
+---
+test_name: T-ACC-01-I7 display_name over 80 characters
+marks:
+  - usefixtures: [account]
+stages:
+  - name: 81 characters
+    request:
+      url: "{base_url}/users"
+      method: POST
+      json: {username: "{account}", display_name: "{text.x81}", email: "{account.email}", password: "{pw}"}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {fields: [display_name]}
+---
+test_name: T-ACC-01-I8 malformed JSON
+stages:
+  - name: malformed body
+    request:
+      url: "{base_url}/users"
+      method: POST
+      headers: {Content-Type: application/json}
+      data: '{{"username": '
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-ACC-01-C1 username taken
+marks:
+  - usefixtures: [account, account2]
+stages:
+  - name: sign up
+    request:
+      url: "{base_url}/users"
+      method: POST
+      json: {username: "{account}", display_name: First, email: "{account.email}", password: "{pw}"}
+    response:
+      status_code: 201
+  - name: the same username, a new email
+    request:
+      url: "{base_url}/users"
+      method: POST
+      json: {username: "{account}", display_name: Second, email: "{account2.email}", password: "{pw}"}
+    response:
+      status_code: 409
+      json:
+        error: {code: username_taken}
+---
+test_name: T-ACC-01-C2 email taken
+marks:
+  - usefixtures: [account, account2]
+stages:
+  - name: sign up
+    request:
+      url: "{base_url}/users"
+      method: POST
+      json: {username: "{account}", display_name: First, email: "{account.email}", password: "{pw}"}
+    response:
+      status_code: 201
+  - name: a new username, the same email
+    request:
+      url: "{base_url}/users"
+      method: POST
+      json: {username: "{account2}", display_name: Second, email: "{account.email}", password: "{pw}"}
+    response:
+      status_code: 409
+      json:
+        error: {code: email_taken}
+---
+test_name: T-ACC-01-E1 empty object
+stages:
+  - name: empty object
+    request:
+      url: "{base_url}/users"
+      method: POST
+      json: {}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {code: validation_failed, fields: [username, display_name, email, password]}
+---
+test_name: T-ACC-01-E2 blank strings
+stages:
+  - name: every required field ""
+    request:
+      url: "{base_url}/users"
+      method: POST
+      json: {username: "", display_name: "", email: "", password: ""}
+    response:
+      status_code: 422
+      json:
+        error: {code: validation_failed}
+---
+test_name: T-ACC-01-E3 no body
+stages:
+  - name: no body
+    request:
+      url: "{base_url}/users"
+      method: POST
+      headers: {Content-Type: application/json}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}

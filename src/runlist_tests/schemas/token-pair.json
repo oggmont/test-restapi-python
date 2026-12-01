@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/token-pair.json",
+  "title": "POST /auth/login and /auth/refresh",
+  "type": "object",
+  "required": ["access_token", "token_type", "expires_in", "refresh_token"],
+  "properties": {
+    "access_token": { "type": "string", "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$" },
+    "token_type": { "const": "Bearer" },
+    "expires_in": { "type": "integer", "minimum": 1 },
+    "refresh_token": { "type": "string", "minLength": 1 }
+  }
+}

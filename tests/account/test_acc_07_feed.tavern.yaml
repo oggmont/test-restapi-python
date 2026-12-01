@@ -1,0 +1,95 @@
+# T-ACC-07 GET /me/feed
+# Auth: ✓ · Covers: ACC-19 · Data: viewer, pl_fresh owned by owner with viewer as viewer and editor
+# as editor
+---
+test_name: T-ACC-07-H1 entries of a playlist the caller collaborates on
+marks:
+  - usefixtures: [editor, viewer, pl_fresh, catalog]
+stages:
+  - name: editor adds {catalog.t4}
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks"
+      method: POST
+      headers: {Authorization: "Bearer {editor.token}", If-Match: "{pl_fresh.etag}"}
+      json: {track_ids: [!int "{catalog.t4}"]}
+    response:
+      status_code: 201
+  - name: the viewer's feed
+    request:
+      url: "{base_url}/me/feed"
+      method: GET
+      headers: {Authorization: "Bearer {viewer.token}"}
+    response:
+      status_code: 200
+      json:
+        items:
+          - playlist: {playlist_id: !int "{pl_fresh.id}"}
+            track: {track_id: !int "{catalog.t4}"}
+            added_by: {username: "{editor}"}
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: feed-page}
+        - function: runlist_tests.verify:sorted_by
+          extra_kwargs: {path: "items[].added_at", descending: true, text: false}
+---
+test_name: T-ACC-07-H2 entries of a followed playlist
+marks:
+  - usefixtures: [fresh, pl_public]
+stages:
+  - name: fresh favorites pl_public
+    request:
+      url: "{base_url}/me/following/playlists/{pl_public}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+  - name: the feed holds its entries
+    request:
+      url: "{base_url}/me/feed"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:every
+          extra_kwargs: {path: "items[].playlist", key: playlist_id, value: "{pl_public}"}
+        - function: runlist_tests.verify:count
+          extra_kwargs: {path: items, expected: 3}
+---
+test_name: T-ACC-07-I1 paging out of range
+marks:
+  - usefixtures: [viewer]
+stages:
+  - name: limit=101
+    request:
+      url: "{base_url}/me/feed"
+      method: GET
+      headers: {Authorization: "Bearer {viewer.token}"}
+      params: {limit: 101}
+    response:
+      status_code: 422
+---
+test_name: T-ACC-07-E1 empty feed
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: as fresh
+    request:
+      url: "{base_url}/me/feed"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:empty_page
+---
+test_name: T-ACC-07-U1 no token
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/me/feed"
+      method: GET
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}

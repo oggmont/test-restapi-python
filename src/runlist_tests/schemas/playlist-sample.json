@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/playlist-sample.json",
+  "title": "GET /playlists/random: a new sample each call, not paged, no total (G-06)",
+  "type": "object",
+  "required": ["items"],
+  "properties": {
+    "items": { "type": "array", "items": { "$ref": "common.json#/$defs/playlist-summary" } }
+  },
+  "not": { "required": ["total"] }
+}

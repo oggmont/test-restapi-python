@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/favorite-state.json",
+  "title": "PUT and DELETE /me/following/playlists/{id}: the playlist's new state",
+  "type": "object",
+  "required": ["playlist_id", "is_favorite", "visibility", "follower_count", "my_favorite_count"],
+  "properties": {
+    "playlist_id": { "$ref": "common.json#/$defs/id" },
+    "is_favorite": { "type": "boolean" },
+    "visibility": { "$ref": "common.json#/$defs/visibility" },
+    "follower_count": { "$ref": "common.json#/$defs/count" },
+    "my_favorite_count": { "type": "integer", "minimum": 0, "maximum": 5 },
+    "replaced": {
+      "type": "object",
+      "required": ["playlist_id", "visibility", "follower_count"],
+      "properties": {
+        "playlist_id": { "$ref": "common.json#/$defs/id" },
+        "visibility": { "$ref": "common.json#/$defs/visibility" },
+        "follower_count": { "$ref": "common.json#/$defs/count" }
+      }
+    }
+  }
+}

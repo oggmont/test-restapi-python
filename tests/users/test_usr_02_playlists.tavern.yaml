@@ -1,0 +1,80 @@
+# T-USR-02 GET /users/{username}/playlists
+# Auth: – · Covers: USR-03 · Data: owner, fixture playlists
+---
+test_name: T-USR-02-H1 public playlists only
+marks:
+  - usefixtures: [owner, pl_private, pl_public, pl_shared]
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/users/{owner}/playlists"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: playlist-summary-page}
+        - function: runlist_tests.verify:paged
+        - function: runlist_tests.verify:contains
+          extra_kwargs: {path: "items[].playlist_id", value: "{pl_public}"}
+        - function: runlist_tests.verify:not_contains
+          extra_kwargs: {path: "items[].playlist_id", value: "{pl_private}"}
+        - function: runlist_tests.verify:not_contains
+          extra_kwargs: {path: "items[].playlist_id", value: "{pl_shared}"}
+        - function: runlist_tests.verify:every
+          extra_kwargs: {path: items, key: visibility, value: public}
+---
+test_name: T-USR-02-H2 even for the owner
+marks:
+  - usefixtures: [owner, pl_private, pl_public, pl_shared]
+stages:
+  - name: as owner
+    request:
+      url: "{base_url}/users/{owner}/playlists"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:contains
+          extra_kwargs: {path: "items[].playlist_id", value: "{pl_public}"}
+        - function: runlist_tests.verify:not_contains
+          extra_kwargs: {path: "items[].playlist_id", value: "{pl_private}"}
+        - function: runlist_tests.verify:not_contains
+          extra_kwargs: {path: "items[].playlist_id", value: "{pl_shared}"}
+---
+test_name: T-USR-02-N1 unknown user
+stages:
+  - name: missing username
+    request:
+      url: "{base_url}/users/{missing}/playlists"
+      method: GET
+    response:
+      status_code: 404
+      json:
+        error: {code: not_found}
+---
+test_name: T-USR-02-I1 paging out of range
+marks:
+  - usefixtures: [owner]
+stages:
+  - name: limit=0
+    request:
+      url: "{base_url}/users/{owner}/playlists"
+      method: GET
+      params: {limit: 0}
+    response:
+      status_code: 422
+---
+test_name: T-USR-02-E1 no public playlists
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: fresh's public playlists
+    request:
+      url: "{base_url}/users/{fresh}/playlists"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:empty_page

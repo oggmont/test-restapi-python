@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/album-page.json",
+  "title": "GET /genres/{id}/albums",
+  "allOf": [ { "$ref": "common.json#/$defs/page" } ],
+  "properties": { "items": { "items": { "$ref": "common.json#/$defs/album-card" } } }
+}

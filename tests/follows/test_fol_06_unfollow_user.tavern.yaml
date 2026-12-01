@@ -1,0 +1,68 @@
+# T-FOL-06 DELETE /me/following/users/{username}
+# Auth: ✓ · Covers: FOL-03, FOL-04 · Data: fresh following owner
+---
+test_name: T-FOL-06-H1 unfollow
+marks:
+  - usefixtures: [fresh, owner]
+stages:
+  - name: follow owner
+    request:
+      url: "{base_url}/me/following/users/{owner}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 204
+  - name: unfollow
+    request:
+      url: "{base_url}/me/following/users/{owner}"
+      method: DELETE
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 204
+  - name: following_count 0
+    request:
+      url: "{base_url}/users/{fresh}"
+      method: GET
+    response:
+      status_code: 200
+      json:
+        following_count: 0
+---
+test_name: T-FOL-06-H2 idempotent
+marks:
+  - usefixtures: [fresh, owner]
+stages:
+  - name: unfollow a user that isn't followed
+    request:
+      url: "{base_url}/me/following/users/{owner}"
+      method: DELETE
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 204
+---
+test_name: T-FOL-06-N1 unknown user
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: missing username
+    request:
+      url: "{base_url}/me/following/users/{missing}"
+      method: DELETE
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 404
+      json:
+        error: {code: not_found}
+---
+test_name: T-FOL-06-U1 no token
+marks:
+  - usefixtures: [owner]
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/me/following/users/{owner}"
+      method: DELETE
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}

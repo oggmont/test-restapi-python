@@ -1,0 +1,76 @@
+# T-FOL-08 GET /me/following/playlists
+# Auth: ✓ · Covers: FOL-08, G-02 · Data: fresh_cab: fresh with favorites named c, A, b (favorited in that order)
+---
+test_name: T-FOL-08-H1 favorites, oldest first by default
+marks:
+  - usefixtures: [fresh_cab]
+  - known_issue("F-08")
+stages:
+  - name: default order
+    request:
+      url: "{base_url}/me/following/playlists"
+      method: GET
+      headers: {Authorization: "Bearer {fresh_cab.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: followed-playlist-page}
+        - function: runlist_tests.verify:count
+          extra_kwargs: {path: items, at_most: 5}
+        - function: runlist_tests.verify:equals
+          extra_kwargs: {path: "items[].playlist.name", expected: [c, A, b]}
+---
+test_name: T-FOL-08-H2 sort by name
+marks:
+  - usefixtures: [fresh_cab]
+stages:
+  - name: sort=name
+    request:
+      url: "{base_url}/me/following/playlists?sort=name"
+      method: GET
+      headers: {Authorization: "Bearer {fresh_cab.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:equals
+        extra_kwargs: {path: "items[].playlist.name", expected: [A, b, c]}
+---
+test_name: T-FOL-08-I1 unknown sort
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: sort=bogus
+    request:
+      url: "{base_url}/me/following/playlists?sort=bogus"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 422
+      json:
+        error: {code: invalid_sort}
+---
+test_name: T-FOL-08-E1 no favorites
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: a new fresh user
+    request:
+      url: "{base_url}/me/following/playlists"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:empty_page
+---
+test_name: T-FOL-08-U1 no token
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/me/following/playlists"
+      method: GET
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}

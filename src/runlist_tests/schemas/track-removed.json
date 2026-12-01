@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/track-removed.json",
+  "title": "DELETE /playlists/{id}/tracks?track_id=",
+  "type": "object",
+  "required": ["removed", "version"],
+  "properties": {
+    "removed": { "$ref": "common.json#/$defs/count" },
+    "version": { "$ref": "common.json#/$defs/id" }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/album-track-list.json",
+  "title": "GET /albums/{id}/tracks",
+  "type": "object",
+  "required": ["items", "total"],
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["disc_number", "track_number", "track_id", "name", "duration", "composer", "song_id"],
+        "properties": {
+          "disc_number": { "$ref": "common.json#/$defs/id" },
+          "track_number": { "$ref": "common.json#/$defs/id" },
+          "track_id": { "$ref": "common.json#/$defs/id" },
+          "name": { "type": "string" },
+          "duration_ms": { "$ref": "common.json#/$defs/count" },
+          "duration": { "$ref": "common.json#/$defs/duration" },
+          "composer": { "$ref": "common.json#/$defs/nullable-string" },
+          "song_id": { "type": ["integer", "null"] },
+          "artists": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "total": { "$ref": "common.json#/$defs/count" }
+  }
+}

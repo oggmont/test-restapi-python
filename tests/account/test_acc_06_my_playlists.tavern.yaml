@@ -1,0 +1,291 @@
+# T-ACC-06 GET /me/playlists
+# Auth: ✓ · Covers: ACC-18, G-07 to G-09 · Data: owner, editor, the fixture playlists, fresh
+---
+test_name: T-ACC-06-H1 owned and shared playlists
+marks:
+  - usefixtures: [owner, pl_private, pl_public, pl_shared]
+stages:
+  - name: as owner
+    request:
+      url: "{base_url}/me/playlists"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: my-playlist-page}
+        - function: runlist_tests.verify:paged
+        - function: runlist_tests.verify:item_has
+          extra_kwargs: {where: {playlist_id: "{pl_private}"}, has: {my_role: owner, visibility: private, track_count: 3}}
+        - function: runlist_tests.verify:item_has
+          extra_kwargs: {where: {playlist_id: "{pl_public}"}, has: {my_role: owner, visibility: public, track_count: 3}}
+        - function: runlist_tests.verify:item_has
+          extra_kwargs: {where: {playlist_id: "{pl_shared}"}, has: {my_role: owner, visibility: private, track_count: 3}}
+        - function: runlist_tests.verify:every_has
+          extra_kwargs: {path: items, keys: [version, visibility, my_role]}
+---
+test_name: T-ACC-06-H2 a collaborator sees the shared one
+marks:
+  - usefixtures: [editor, pl_shared]
+stages:
+  - name: as editor
+    request:
+      url: "{base_url}/me/playlists"
+      method: GET
+      headers: {Authorization: "Bearer {editor.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:item_has
+        extra_kwargs: {where: {playlist_id: "{pl_shared}"}, has: {my_role: editor}}
+---
+test_name: T-ACC-06-H3 filter by role (the editor also owns one, so the filter has work to do)
+marks:
+  - usefixtures: [editor, pl_shared, editor_playlist]
+stages:
+  - name: as editor, role=owner
+    request:
+      url: "{base_url}/me/playlists"
+      method: GET
+      headers: {Authorization: "Bearer {editor.token}"}
+      params: {role: owner}
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:not_contains
+          extra_kwargs: {path: "items[].playlist_id", value: "{pl_shared}"}
+        - function: runlist_tests.verify:contains
+          extra_kwargs: {path: "items[].playlist_id", value: "{editor_playlist}"}
+        - function: runlist_tests.verify:every
+          extra_kwargs: {path: items, key: my_role, value: owner}
+---
+test_name: T-ACC-06-H4 sort by name, accent- and case-insensitive
+marks:
+  - usefixtures: [fresh]
+stages:
+  -
+    name: create Ébano
+    request:
+      url: "{base_url}/playlists"
+      method: POST
+      headers: {Authorization: "Bearer {fresh.token}"}
+      json: {name: Ébano}
+    response:
+      status_code: 201
+  - name: create alpha
+    request:
+      url: "{base_url}/playlists"
+      method: POST
+      headers: {Authorization: "Bearer {fresh.token}"}
+      json: {name: alpha}
+    response:
+      status_code: 201
+  - name: create Beta
+    request:
+      url: "{base_url}/playlists"
+      method: POST
+      headers: {Authorization: "Bearer {fresh.token}"}
+      json: {name: Beta}
+    response:
+      status_code: 201
+  - name: sort=name
+    request:
+      url: "{base_url}/me/playlists"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+      params: {sort: name}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:equals
+        extra_kwargs: {path: "items[].name", expected: [alpha, Beta, Ébano]}
+---
+test_name: T-ACC-06-H5 sort by last added
+marks:
+  - usefixtures: [fresh, catalog]
+stages:
+  - name: create the older playlist (empty)
+    request:
+      url: "{base_url}/playlists"
+      method: POST
+      headers: {Authorization: "Bearer {fresh.token}"}
+      json: {name: "Older {run}"}
+    response:
+      status_code: 201
+      save:
+        json: {older: playlist_id}
+        headers: {older_etag: ETag}
+  - name: create the newer playlist (empty)
+    request:
+      url: "{base_url}/playlists"
+      method: POST
+      headers: {Authorization: "Bearer {fresh.token}"}
+      json: {name: "Newer {run}"}
+    response:
+      status_code: 201
+      save:
+        json: {newer: playlist_id}
+  - name: add a track to the older one
+    request:
+      url: "{base_url}/playlists/{older}/tracks"
+      method: POST
+      headers: {Authorization: "Bearer {fresh.token}", If-Match: "{older_etag}"}
+      json: {track_ids: [!int "{catalog.t1}"]}
+    response:
+      status_code: 201
+  - name: sort=last_added
+    request:
+      url: "{base_url}/me/playlists"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+      params: {sort: last_added}
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:equals
+          extra_kwargs: {path: "items[].playlist_id", expected: ["{older}", "{newer}"]}
+        - function: runlist_tests.verify:item_has
+          extra_kwargs: {where: {playlist_id: "{newer}"}, has: {last_added_at: "null"}}
+        - function: runlist_tests.verify:every_has
+          extra_kwargs: {path: "items[:1]", keys: [last_added_at]}
+---
+test_name: T-ACC-06-H6 contains a track
+marks:
+  - usefixtures: [owner, catalog, pl_private, pl_public, pl_shared, pl_empty]
+stages:
+  - name: contains_track={catalog.t1}
+    request:
+      url: "{base_url}/me/playlists"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+      params: {contains_track: "{catalog.t1}", limit: 100}
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:item_has
+          extra_kwargs: {where: {playlist_id: "{pl_private}"}, has: {contains_track: true}}
+        - function: runlist_tests.verify:item_has
+          extra_kwargs: {where: {playlist_id: "{pl_public}"}, has: {contains_track: true}}
+        - function: runlist_tests.verify:item_has
+          extra_kwargs: {where: {playlist_id: "{pl_shared}"}, has: {contains_track: true}}
+        - function: runlist_tests.verify:item_has
+          extra_kwargs: {where: {playlist_id: "{pl_empty}"}, has: {contains_track: false}}
+---
+test_name: T-ACC-06-H7 is_favorite
+marks:
+  - usefixtures: [owner, pl_private, pl_public]
+stages:
+  - name: as owner
+    request:
+      url: "{base_url}/me/playlists"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+      params: {limit: 100}
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:item_has
+          extra_kwargs: {where: {playlist_id: "{pl_public}"}, has: {is_favorite: true}}
+        - function: runlist_tests.verify:item_has
+          extra_kwargs: {where: {playlist_id: "{pl_private}"}, has: {is_favorite: false}}
+---
+test_name: T-ACC-06-I1 unknown role
+marks:
+  - usefixtures: [owner]
+stages:
+  - name: role=admin
+    request:
+      url: "{base_url}/me/playlists"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+      params: {role: admin}
+    response:
+      status_code: 422
+      json:
+        error: {code: invalid_role}
+---
+test_name: T-ACC-06-I2 unknown sort
+marks:
+  - usefixtures: [owner]
+stages:
+  - name: sort=random
+    request:
+      url: "{base_url}/me/playlists"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+      params: {sort: random}
+    response:
+      status_code: 422
+      json:
+        error: {code: invalid_sort}
+---
+test_name: T-ACC-06-I3 contains_track of the wrong type
+marks:
+  - usefixtures: [owner]
+stages:
+  - name: contains_track=abc
+    request:
+      url: "{base_url}/me/playlists"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+      params: {contains_track: abc}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-ACC-06-I4 contains_track not positive
+marks:
+  - usefixtures: [owner]
+stages:
+  - name: contains_track=0
+    request:
+      url: "{base_url}/me/playlists"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+      params: {contains_track: 0}
+    response:
+      status_code: 422
+---
+test_name: T-ACC-06-I5 paging out of range
+marks:
+  - usefixtures: [owner]
+  - parametrize:
+      key: query
+      vals: [limit=0, limit=101, offset=-1]
+stages:
+  - name: "?{query}"
+    request:
+      url: "{base_url}/me/playlists?{query}"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 422
+      json:
+        error: {code: validation_failed}
+---
+test_name: T-ACC-06-E1 no playlists
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: as fresh
+    request:
+      url: "{base_url}/me/playlists"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:empty_page
+---
+test_name: T-ACC-06-U1 no token
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/me/playlists"
+      method: GET
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/my-profile.json",
+  "title": "GET /me and PATCH /me: the caller's own profile, with email, role and counts",
+  "allOf": [ { "$ref": "common.json#/$defs/public-profile" } ],
+  "required": ["email", "role", "owned_playlist_count", "favorite_count"],
+  "properties": {
+    "email": { "type": "string", "pattern": "^[^@\\s]+@[^@\\s]+$" },
+    "role": { "$ref": "common.json#/$defs/account-role" },
+    "owned_playlist_count": { "type": "integer", "minimum": 0, "maximum": 20 },
+    "favorite_count": { "type": "integer", "minimum": 0, "maximum": 5 },
+    "updated_at": { "$ref": "common.json#/$defs/timestamp" }
+  },
+  "not": { "required": ["is_followed_by_me"] }
+}

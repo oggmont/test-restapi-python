@@ -1,0 +1,93 @@
+# T-CAT-01 GET /artists
+# Auth: – · Covers: CAT-01
+---
+test_name: T-CAT-01-H1 list artists, sorted by name
+stages:
+  - name: anon, limit=100
+    request:
+      url: "{base_url}/artists?limit=100"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: artist-page}
+        - function: runlist_tests.verify:paged
+          extra_kwargs: {limit: 100}
+        - function: runlist_tests.verify:sorted_by
+          extra_kwargs: {path: "items[].name"}
+---
+test_name: T-CAT-01-H2 filter by type and country
+stages:
+  - name: type=group, country=GB
+    request:
+      url: "{base_url}/artists?type=group&country=GB&limit=100"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:contains
+          extra_kwargs: {path: "items[].slug", value: the-beatles}
+        - function: runlist_tests.verify:every
+          extra_kwargs: {path: items, key: artist_type, value: group}
+        - function: runlist_tests.verify:every
+          extra_kwargs: {path: items, key: country_code, value: GB}
+---
+test_name: T-CAT-01-H3 sort by followers
+stages:
+  - name: sort=followers
+    request:
+      url: "{base_url}/artists?sort=followers&limit=100"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:sorted_by
+        extra_kwargs: {path: "items[].follower_count", descending: true, text: false}
+---
+test_name: T-CAT-01-I1 country not two letters
+stages:
+  - name: country=GBR
+    request:
+      url: "{base_url}/artists?country=GBR"
+      method: GET
+    response:
+      status_code: 422
+---
+test_name: T-CAT-01-I2 unknown sort
+stages:
+  - name: sort=bogus
+    request:
+      url: "{base_url}/artists?sort=bogus"
+      method: GET
+    response:
+      status_code: 422
+---
+test_name: T-CAT-01-I3 unknown type (Q-T-05, the answer is recorded)
+stages:
+  - name: type=bogus
+    request:
+      url: "{base_url}/artists?type=bogus"
+      method: GET
+    response:
+      status_code: [200, 422]
+      verify_response_with:
+        function: runlist_tests.verify:unknown_filter
+---
+test_name: T-CAT-01-I4 paging out of range
+stages:
+  - name: limit=101
+    request:
+      url: "{base_url}/artists?limit=101"
+      method: GET
+    response:
+      status_code: 422
+---
+test_name: T-CAT-01-E1 empty filter
+stages:
+  - name: country=
+    request:
+      url: "{base_url}/artists?country="
+      method: GET
+    response:
+      status_code: 422

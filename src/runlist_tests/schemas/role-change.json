@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/role-change.json",
+  "title": "PUT /admin/users/{username}/role",
+  "type": "object",
+  "required": ["user_id", "username", "role"],
+  "properties": {
+    "user_id": { "$ref": "common.json#/$defs/id" },
+    "username": { "type": "string" },
+    "role": { "$ref": "common.json#/$defs/account-role" }
+  }
+}

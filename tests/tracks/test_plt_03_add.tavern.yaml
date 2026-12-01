@@ -1,0 +1,434 @@
+# T-PLT-03 POST /playlists/{id}/tracks (add)
+# Auth: owner, editor · Covers: PLT-02, PLT-05 to PLT-08, G-03 · Data: pl_fresh (owner's, editor as
+# editor, viewer as viewer, {t1} {t2} {t3}). Every write needs If-Match ({pl_fresh.etag} is read
+# fresh for each stage).
+---
+test_name: T-PLT-03-H1 append
+marks:
+  - usefixtures: [pl_fresh, owner, catalog]
+stages:
+  - name: the current ETag
+    request:
+      url: "{base_url}/playlists/{pl_fresh}"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      save:
+        headers: {before: ETag}
+  - name: append {catalog.t4}
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{before}"}
+      json: {track_ids: [!int "{catalog.t4}"]}
+    response:
+      status_code: 201
+      json:
+        added:
+          - {position: 4, track_id: !int "{catalog.t4}", added_by: "{owner}"}
+        version: !anyint
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: tracks-added}
+        - function: runlist_tests.verify:etag_changed
+          extra_kwargs: {previous: "{before}"}
+  - name: the entries
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:track_order
+        extra_kwargs: {expected: ["{catalog.t1}", "{catalog.t2}", "{catalog.t3}", "{catalog.t4}"]}
+---
+test_name: T-PLT-03-H2 insert at a position
+marks:
+  - usefixtures: [pl_fresh, owner, catalog]
+stages:
+  - name: insert {catalog.t4} and {catalog.t5} at 2
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_fresh.etag}"}
+      json: {track_ids: [!int "{catalog.t4}", !int "{catalog.t5}"], position: 2}
+    response:
+      status_code: 201
+  - name: the order
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:track_order
+        extra_kwargs: {expected: ["{catalog.t1}", "{catalog.t4}", "{catalog.t5}", "{catalog.t2}", "{catalog.t3}"]}
+---
+test_name: T-PLT-03-H3 the editor adds
+marks:
+  - usefixtures: [pl_fresh, editor, catalog]
+stages:
+  - name: as editor
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks"
+      method: POST
+      headers: {Authorization: "Bearer {editor.token}", If-Match: "{pl_fresh.etag}"}
+      json: {track_ids: [!int "{catalog.t4}"]}
+    response:
+      status_code: 201
+      json:
+        added:
+          - {added_by: "{editor}"}
+---
+test_name: T-PLT-03-H4 the same track twice (PLT-01)
+marks:
+  - usefixtures: [pl_fresh, owner, catalog]
+stages:
+  - name: add {catalog.t1} again
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_fresh.etag}"}
+      json: {track_ids: [!int "{catalog.t1}"]}
+    response:
+      status_code: 201
+  - name: it's there twice
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:track_order
+        extra_kwargs: {expected: ["{catalog.t1}", "{catalog.t2}", "{catalog.t3}", "{catalog.t1}"]}
+---
+test_name: T-PLT-03-P2 no If-Match
+marks:
+  - usefixtures: [pl_fresh, owner, catalog]
+stages:
+  - name: without If-Match
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {track_ids: [!int "{catalog.t4}"]}
+    response:
+      status_code: 428
+      json:
+        error: {code: precondition_required}
+---
+test_name: T-PLT-03-P1 stale version, nothing added
+marks:
+  - usefixtures: [pl_fresh, owner, catalog]
+stages:
+  - name: If-Match stale
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{stale}"}
+      json: {track_ids: [!int "{catalog.t4}"]}
+    response:
+      status_code: 412
+      json:
+        error: {code: precondition_failed}
+  - name: still three entries
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:track_order
+        extra_kwargs: {expected: ["{catalog.t1}", "{catalog.t2}", "{catalog.t3}"]}
+---
+test_name: T-PLT-03-P3 weak tag
+marks:
+  - usefixtures: [pl_fresh, owner, catalog]
+stages:
+  - name: If-Match W/"<version>"
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_fresh.weak_etag}"}
+      json: {track_ids: [!int "{catalog.t4}"]}
+    response:
+      status_code: 412
+---
+test_name: T-PLT-03-F1 a viewer can't add
+marks:
+  - usefixtures: [pl_fresh, viewer, catalog]
+stages:
+  - name: as viewer
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks"
+      method: POST
+      headers: {Authorization: "Bearer {viewer.token}", If-Match: "{pl_fresh.etag}"}
+      json: {track_ids: [!int "{catalog.t4}"]}
+    response:
+      status_code: 403
+      json:
+        error: {code: forbidden}
+---
+test_name: T-PLT-03-F1b stranger, public playlist
+marks:
+  - usefixtures: [pl_fresh_public, stranger, catalog]
+stages:
+  - name: as stranger
+    request:
+      url: "{base_url}/playlists/{pl_fresh_public}/tracks"
+      method: POST
+      headers: {Authorization: "Bearer {stranger.token}", If-Match: "{pl_fresh_public.etag}"}
+      json: {track_ids: [!int "{catalog.t4}"]}
+    response:
+      status_code: 403
+      json:
+        error: {code: forbidden}
+---
+test_name: T-PLT-03-N2 stranger, private playlist
+marks:
+  - usefixtures: [pl_fresh, stranger, catalog]
+stages:
+  - name: as stranger
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks"
+      method: POST
+      headers: {Authorization: "Bearer {stranger.token}", If-Match: "{pl_fresh.etag}"}
+      json: {track_ids: [!int "{catalog.t4}"]}
+    response:
+      status_code: 404
+---
+test_name: T-PLT-03-N1 unknown playlist
+marks:
+  - usefixtures: [owner, catalog]
+stages:
+  - name: missing ID
+    request:
+      url: "{base_url}/playlists/{missing_id}/tracks"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: '"1"'}
+      json: {track_ids: [!int "{catalog.t4}"]}
+    response:
+      status_code: 404
+      json:
+        error: {code: not_found}
+---
+test_name: T-PLT-03-I1 unknown track
+marks:
+  - usefixtures: [pl_fresh, owner]
+stages:
+  - name: track_ids [missing]
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_fresh.etag}"}
+      json: {track_ids: [!int "{missing_id}"]}
+    response:
+      status_code: 422
+      json:
+        error: {code: unknown_track}
+---
+test_name: T-PLT-03-I2 position past the end
+marks:
+  - usefixtures: [pl_fresh, owner, catalog]
+stages:
+  - name: position 5 of 3
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_fresh.etag}"}
+      json: {track_ids: [!int "{catalog.t4}"], position: 5}
+    response:
+      status_code: 422
+      json:
+        error: {code: invalid_position}
+---
+test_name: T-PLT-03-I3 not positive
+marks:
+  - usefixtures: [pl_fresh, owner, catalog]
+stages:
+  - name: track_ids [0]
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_fresh.etag}"}
+      json: {track_ids: [0]}
+    response:
+      status_code: 422
+  - name: position 0
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_fresh.etag}"}
+      json: {track_ids: [!int "{catalog.t4}"], position: 0}
+    response:
+      status_code: 422
+---
+test_name: T-PLT-03-I4 wrong type
+marks:
+  - usefixtures: [pl_fresh, owner]
+stages:
+  - name: track_ids "abc"
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_fresh.etag}"}
+      json: {track_ids: abc}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-PLT-03-I5 malformed JSON
+marks:
+  - usefixtures: [pl_fresh, owner]
+stages:
+  - name: malformed body
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_fresh.etag}", Content-Type: application/json}
+      data: '{{"track_ids": '
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-PLT-03-L1 the playlist would pass 20
+marks:
+  - usefixtures: [pl_full, owner, catalog]
+stages:
+  - name: the version before
+    request:
+      url: "{base_url}/playlists/{pl_full}/tracks"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      save:
+        json: {version_before: version}
+  - name: add one to 20
+    request:
+      url: "{base_url}/playlists/{pl_full}/tracks"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_full.etag}"}
+      json: {track_ids: [!int "{catalog.t1}"]}
+    response:
+      status_code: 422
+      json:
+        error:
+          code: playlist_full
+          details:
+            - field: track_ids
+  - name: the version is unchanged
+    request:
+      url: "{base_url}/playlists/{pl_full}/tracks"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:value
+        extra_kwargs: {path: version, expected: "{version_before}"}
+---
+test_name: T-PLT-03-L2 partly fits, nothing is added
+marks:
+  - usefixtures: [pl_18, owner, catalog]
+stages:
+  - name: add 3 to 18
+    request:
+      url: "{base_url}/playlists/{pl_18}/tracks"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_18.etag}"}
+      json: {track_ids: !force_original_structure "{catalog.t123}"}
+    response:
+      status_code: 422
+      json:
+        error: {code: playlist_full}
+  - name: still 18 entries
+    request:
+      url: "{base_url}/playlists/{pl_18}/tracks"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      json:
+        total: 18
+---
+test_name: T-PLT-03-L3 more than 20 in one request
+marks:
+  - usefixtures: [pl_empty, owner, catalog]
+stages:
+  - name: 21 IDs
+    request:
+      url: "{base_url}/playlists/{pl_empty}/tracks"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_empty.etag}"}
+      json: {track_ids: !force_original_structure "{catalog.t_many}"}
+    response:
+      status_code: 422
+---
+test_name: T-PLT-03-E1 empty object
+marks:
+  - usefixtures: [pl_fresh, owner]
+stages:
+  - name: empty object
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_fresh.etag}"}
+      json: {}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {fields: [track_ids]}
+---
+test_name: T-PLT-03-E2 empty list
+marks:
+  - usefixtures: [pl_fresh, owner]
+stages:
+  - name: track_ids []
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_fresh.etag}"}
+      json: {track_ids: []}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {fields: [track_ids]}
+---
+test_name: T-PLT-03-E3 no body
+marks:
+  - usefixtures: [pl_fresh, owner]
+stages:
+  - name: no body
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_fresh.etag}", Content-Type: application/json}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-PLT-03-U1 no token
+marks:
+  - usefixtures: [pl_public, catalog]
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/playlists/{pl_public}/tracks"
+      method: POST
+      headers: {If-Match: '"1"'}
+      json: {track_ids: [!int "{catalog.t4}"]}
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}

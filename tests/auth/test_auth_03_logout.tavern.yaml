@@ -1,0 +1,91 @@
+# T-AUTH-03 POST /auth/logout
+# Auth: – · Covers: AUTH-08 · Data: fresh, logged in
+---
+test_name: T-AUTH-03-H1 end a session
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: log out
+    request:
+      url: "{base_url}/auth/logout"
+      method: POST
+      json: {refresh_token: "{fresh.refresh}"}
+    response:
+      status_code: 204
+  - name: a later refresh with that token is refused
+    request:
+      url: "{base_url}/auth/refresh"
+      method: POST
+      json: {refresh_token: "{fresh.refresh}"}
+    response:
+      status_code: 401
+      json:
+        error: {code: invalid_grant}
+---
+test_name: T-AUTH-03-H2 unknown token is ignored
+stages:
+  - name: log out with abc
+    request:
+      url: "{base_url}/auth/logout"
+      method: POST
+      json: {refresh_token: abc}
+    response:
+      status_code: 204
+---
+test_name: T-AUTH-03-H3 the access token still works until it expires
+marks:
+  - p3
+  - usefixtures: [fresh]
+stages:
+  - name: log out
+    request:
+      url: "{base_url}/auth/logout"
+      method: POST
+      json: {refresh_token: "{fresh.refresh}"}
+    response:
+      status_code: 204
+  - name: access tokens are stateless and can't be revoked
+    request:
+      url: "{base_url}/me"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+---
+test_name: T-AUTH-03-I1 malformed JSON
+stages:
+  - name: malformed body
+    request:
+      url: "{base_url}/auth/logout"
+      method: POST
+      headers: {Content-Type: application/json}
+      data: '{{"refresh_token": '
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-AUTH-03-E1 empty object
+stages:
+  - name: empty object
+    request:
+      url: "{base_url}/auth/logout"
+      method: POST
+      json: {}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {code: validation_failed, fields: [refresh_token]}
+---
+test_name: T-AUTH-03-E2 no body
+stages:
+  - name: no body
+    request:
+      url: "{base_url}/auth/logout"
+      method: POST
+      headers: {Content-Type: application/json}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}

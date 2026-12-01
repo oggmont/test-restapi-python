@@ -1,0 +1,100 @@
+# T-CAT-09 GET /tracks/random
+# Auth: – · Covers: G-05, DB-06
+---
+test_name: T-CAT-09-H1 random tracks
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/tracks/random"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: track-sample}
+        - function: runlist_tests.verify:count
+          extra_kwargs: {path: items, expected: 20}
+        - function: runlist_tests.verify:distinct
+          extra_kwargs: {path: "items[].track_id"}
+        - function: runlist_tests.verify:no_key
+          extra_kwargs: {path: "@", key: total}
+---
+test_name: T-CAT-09-H2 limit
+stages:
+  - name: limit=5
+    request:
+      url: "{base_url}/tracks/random?limit=5"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:count
+        extra_kwargs: {path: items, expected: 5}
+---
+test_name: T-CAT-09-H3 exclude
+marks:
+  - usefixtures: [catalog]
+stages:
+  - name: limit=50, exclude {catalog.t1},{catalog.t2}
+    request:
+      url: "{base_url}/tracks/random?limit=50&exclude={catalog.t1},{catalog.t2}"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:not_contains
+          extra_kwargs: {path: "items[].track_id", value: "{catalog.t1}"}
+        - function: runlist_tests.verify:not_contains
+          extra_kwargs: {path: "items[].track_id", value: "{catalog.t2}"}
+---
+test_name: T-CAT-09-H4 is_liked with a token
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: as fresh
+    request:
+      url: "{base_url}/tracks/random"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:every_has
+        extra_kwargs: {path: items, keys: [is_liked]}
+---
+test_name: T-CAT-09-I1 limit out of range
+marks:
+  - parametrize:
+      key: limit
+      vals: [0, 101]
+stages:
+  - name: limit={limit}
+    request:
+      url: "{base_url}/tracks/random?limit={limit}"
+      method: GET
+    response:
+      status_code: 422
+---
+test_name: T-CAT-09-I2 wrong type
+marks:
+  - parametrize:
+      key: query
+      vals: [limit=abc, exclude=abc]
+stages:
+  - name: "?{query}"
+    request:
+      url: "{base_url}/tracks/random?{query}"
+      method: GET
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-CAT-09-E1 empty exclude
+stages:
+  - name: exclude=
+    request:
+      url: "{base_url}/tracks/random?exclude="
+      method: GET
+    response:
+      status_code: 200

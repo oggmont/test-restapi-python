@@ -1,0 +1,9 @@
+# yamllint for the Tavern tests and the workflow (make lint)
+extends: default
+rules:
+  line-length: {max: 140}
+  document-start: disable          # Tavern files start each test with ---, not the file
+  truthy: {check-keys: false}      # `on:` in the workflow
+  braces: {max-spaces-inside: 1}
+  comments: {min-spaces-from-content: 1}
+  comments-indentation: disable

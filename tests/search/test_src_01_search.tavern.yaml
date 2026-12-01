@@ -1,0 +1,145 @@
+# T-SRC-01 GET /search?q=
+# Auth: – · Covers: SRC-01 to SRC-05
+---
+test_name: T-SRC-01-H1 search everything
+stages:
+  - name: q=come together
+    request:
+      url: "{base_url}/search?q=come together"
+      method: GET
+    response:
+      status_code: 200
+      json:
+        query: come together
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: search-results}
+        - function: runlist_tests.verify:every_has
+          extra_kwargs: {path: items, keys: [kind, id, name, context, score]}
+        - function: runlist_tests.verify:item_has
+          extra_kwargs: {where: {kind: song, name: Come Together}, has: {}}
+        - function: runlist_tests.verify:item_has
+          extra_kwargs: {where: {kind: track, name: Come Together}, has: {}}
+---
+test_name: T-SRC-01-H2 filter by kind
+stages:
+  - name: types=song
+    request:
+      url: "{base_url}/search?q=come together&types=song"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:every
+        extra_kwargs: {path: items, key: kind, value: song}
+---
+test_name: T-SRC-01-H3 accent-insensitive
+stages:
+  - name: q=jose
+    request:
+      url: "{base_url}/search?q=jose"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:item_has
+        extra_kwargs: {where: {kind: artist, name: José José}, has: {}}
+---
+test_name: T-SRC-01-H4 slug on artists
+stages:
+  - name: q=beatles, types=artist
+    request:
+      url: "{base_url}/search?q=beatles&types=artist"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:item_has
+        extra_kwargs: {where: {name: The Beatles}, has: {slug: the-beatles}}
+---
+test_name: T-SRC-01-H5 public playlists only
+marks:
+  - usefixtures: [pl_private, pl_public, pl_shared]
+stages:
+  - name: q={run}, types=playlist
+    request:
+      url: "{base_url}/search?q={run}&types=playlist"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:contains
+          extra_kwargs: {path: "items[].name", value: "Shown {run}"}
+        - function: runlist_tests.verify:not_contains
+          extra_kwargs: {path: "items[].name", value: "Hidden {run}"}
+        - function: runlist_tests.verify:not_contains
+          extra_kwargs: {path: "items[].name", value: "Shared {run}"}
+---
+test_name: T-SRC-01-H6 limit
+stages:
+  - name: q=the, limit=3
+    request:
+      url: "{base_url}/search?q=the&limit=3"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:count
+        extra_kwargs: {path: items, at_most: 3}
+---
+test_name: T-SRC-01-I1 unknown kind
+stages:
+  - name: types=bogus
+    request:
+      url: "{base_url}/search?q=come together&types=bogus"
+      method: GET
+    response:
+      status_code: 422
+      json:
+        error: {code: invalid_type}
+---
+test_name: T-SRC-01-I2 too long
+stages:
+  - name: q 101 characters
+    request:
+      url: "{base_url}/search?q={text.x101}"
+      method: GET
+    response:
+      status_code: 422
+---
+test_name: T-SRC-01-I3 limit out of range
+marks:
+  - parametrize:
+      key: limit
+      vals: [0, 101]
+stages:
+  - name: limit={limit}
+    request:
+      url: "{base_url}/search?q=the&limit={limit}"
+      method: GET
+    response:
+      status_code: 422
+---
+test_name: T-SRC-01-E1 blank
+marks:
+  - parametrize:
+      key: q
+      vals: ["", "%20"]
+stages:
+  - name: q={q}
+    request:
+      url: "{base_url}/search?q={q}"
+      method: GET
+    response:
+      status_code: 422
+---
+test_name: T-SRC-01-E2 missing
+stages:
+  - name: no q
+    request:
+      url: "{base_url}/search"
+      method: GET
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}

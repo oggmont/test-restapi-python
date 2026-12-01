@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/playlist-summary-page.json",
+  "title": "GET /users/{username}/playlists",
+  "allOf": [ { "$ref": "common.json#/$defs/page" } ],
+  "properties": { "items": { "items": { "$ref": "common.json#/$defs/playlist-summary" } } }
+}

@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/recordings.json",
+  "title": "GET /songs/{id}/recordings",
+  "type": "object",
+  "required": ["song", "items"],
+  "properties": {
+    "song": { "$ref": "common.json#/$defs/song" },
+    "items": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["track_id", "album_title", "release_year", "duration"],
+        "properties": {
+          "track_id": { "$ref": "common.json#/$defs/id" },
+          "name": { "type": "string" },
+          "album_id": { "$ref": "common.json#/$defs/id" },
+          "album_title": { "type": "string" },
+          "album_slug": { "type": "string" },
+          "artist_slug": { "type": ["string", "null"] },
+          "release_year": { "$ref": "common.json#/$defs/year" },
+          "duration_ms": { "$ref": "common.json#/$defs/count" },
+          "duration": { "$ref": "common.json#/$defs/duration" }
+        }
+      }
+    }
+  }
+}

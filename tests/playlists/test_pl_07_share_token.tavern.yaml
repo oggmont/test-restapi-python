@@ -1,0 +1,102 @@
+# T-PL-07 POST /playlists/{id}/share-token (new link)
+# Auth: owner · Covers: PL-19 · Data: pl_fresh owned by owner, made public, editor as editor
+---
+test_name: T-PL-07-H1 rotate the link
+marks:
+  - usefixtures: [pl_fresh_public, owner]
+stages:
+  - name: rotate
+    request:
+      url: "{base_url}/playlists/{pl_fresh_public}/share-token"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: share-token}
+        - function: runlist_tests.verify:differs
+          extra_kwargs: {path: share_token, other: "{pl_fresh_public.share_token}"}
+      save:
+        json: {new_token: share_token}
+  - name: the old token no longer opens it
+    request:
+      url: "{base_url}/playlists/shared/{pl_fresh_public.share_token}"
+      method: GET
+    response:
+      status_code: 404
+  - name: the new one does
+    request:
+      url: "{base_url}/playlists/shared/{new_token}"
+      method: GET
+    response:
+      status_code: 200
+      json:
+        playlist_id: !int "{pl_fresh_public.id}"
+---
+test_name: T-PL-07-F1 an editor can't rotate
+marks:
+  - usefixtures: [pl_fresh_public, editor]
+stages:
+  - name: as editor
+    request:
+      url: "{base_url}/playlists/{pl_fresh_public}/share-token"
+      method: POST
+      headers: {Authorization: "Bearer {editor.token}"}
+    response:
+      status_code: 403
+      json:
+        error: {code: forbidden}
+---
+test_name: T-PL-07-N2 stranger, private playlist
+marks:
+  - usefixtures: [pl_private, stranger]
+stages:
+  - name: as stranger
+    request:
+      url: "{base_url}/playlists/{pl_private}/share-token"
+      method: POST
+      headers: {Authorization: "Bearer {stranger.token}"}
+    response:
+      status_code: 404
+---
+test_name: T-PL-07-N1 unknown ID
+marks:
+  - usefixtures: [owner]
+stages:
+  - name: missing ID
+    request:
+      url: "{base_url}/playlists/{missing_id}/share-token"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 404
+      json:
+        error: {code: not_found}
+---
+test_name: T-PL-07-I1 wrong type
+marks:
+  - usefixtures: [owner]
+stages:
+  - name: /playlists/abc/share-token
+    request:
+      url: "{base_url}/playlists/abc/share-token"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-PL-07-U1 no token
+marks:
+  - usefixtures: [pl_public]
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/playlists/{pl_public}/share-token"
+      method: POST
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}

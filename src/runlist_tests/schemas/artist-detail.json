@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/artist-detail.json",
+  "title": "GET /artists/{slug}",
+  "allOf": [ { "$ref": "common.json#/$defs/artist-card" } ],
+  "properties": {
+    "person_id": { "type": ["integer", "null"] },
+    "city": { "$ref": "common.json#/$defs/nullable-string" },
+    "biography": { "$ref": "common.json#/$defs/nullable-string" },
+    "musicbrainz_id": { "$ref": "common.json#/$defs/nullable-string" },
+    "is_followed_by_me": { "type": "boolean" }
+  }
+}

@@ -1,0 +1,172 @@
+# T-PL-04 DELETE /playlists/{id}
+# Auth: owner · Covers: PL-14 · Data: pl_fresh owned by owner, made public by the owner's favorite,
+# favorited by a fresh user, editor as editor
+---
+test_name: T-PL-04-H1 delete
+marks:
+  - usefixtures: [pl_fresh_public, owner, fresh]
+stages:
+  - name: fresh favorites it too
+    request:
+      url: "{base_url}/me/following/playlists/{pl_fresh_public}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+  - name: the owner deletes it
+    request:
+      url: "{base_url}/playlists/{pl_fresh_public}"
+      method: DELETE
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 204
+  - name: it's gone
+    request:
+      url: "{base_url}/playlists/{pl_fresh_public}"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 404
+  - name: not in the owner's list
+    request:
+      url: "{base_url}/me/playlists"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+      params: {limit: 100}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:not_contains
+        extra_kwargs: {path: "items[].playlist_id", value: "{pl_fresh_public}"}
+  - name: not in fresh's favorites (D-13)
+    request:
+      url: "{base_url}/users/{fresh}/favorites"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:not_contains
+        extra_kwargs: {path: "items[].playlist_id", value: "{pl_fresh_public}"}
+  - name: fresh's favorite_count is 0
+    request:
+      url: "{base_url}/me"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      json:
+        favorite_count: 0
+---
+test_name: T-PL-04-H2 with a current If-Match
+marks:
+  - usefixtures: [pl_fresh, owner]
+stages:
+  - name: DELETE with If-Match
+    request:
+      url: "{base_url}/playlists/{pl_fresh}"
+      method: DELETE
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_fresh.etag}"}
+    response:
+      status_code: 204
+---
+test_name: T-PL-04-P1 stale version, the playlist still exists
+marks:
+  - usefixtures: [pl_fresh, owner]
+stages:
+  - name: If-Match stale
+    request:
+      url: "{base_url}/playlists/{pl_fresh}"
+      method: DELETE
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{stale}"}
+    response:
+      status_code: 412
+      json:
+        error: {code: precondition_failed}
+  - name: still there
+    request:
+      url: "{base_url}/playlists/{pl_fresh}"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+---
+test_name: T-PL-04-F1 an editor can't delete
+marks:
+  - usefixtures: [pl_fresh, editor]
+stages:
+  - name: as editor
+    request:
+      url: "{base_url}/playlists/{pl_fresh}"
+      method: DELETE
+      headers: {Authorization: "Bearer {editor.token}"}
+    response:
+      status_code: 403
+      json:
+        error: {code: forbidden}
+---
+test_name: T-PL-04-F1b stranger, public playlist
+marks:
+  - usefixtures: [pl_fresh_public, stranger]
+stages:
+  - name: as stranger
+    request:
+      url: "{base_url}/playlists/{pl_fresh_public}"
+      method: DELETE
+      headers: {Authorization: "Bearer {stranger.token}"}
+    response:
+      status_code: 403
+      json:
+        error: {code: forbidden}
+---
+test_name: T-PL-04-N2 stranger, private playlist
+marks:
+  - usefixtures: [pl_private, stranger]
+stages:
+  - name: as stranger
+    request:
+      url: "{base_url}/playlists/{pl_private}"
+      method: DELETE
+      headers: {Authorization: "Bearer {stranger.token}"}
+    response:
+      status_code: 404
+---
+test_name: T-PL-04-N1 unknown ID
+marks:
+  - usefixtures: [owner]
+stages:
+  - name: missing ID
+    request:
+      url: "{base_url}/playlists/{missing_id}"
+      method: DELETE
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 404
+      json:
+        error: {code: not_found}
+---
+test_name: T-PL-04-I1 wrong type
+marks:
+  - usefixtures: [owner]
+stages:
+  - name: /playlists/abc
+    request:
+      url: "{base_url}/playlists/abc"
+      method: DELETE
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-PL-04-U1 no token
+marks:
+  - usefixtures: [pl_public]
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/playlists/{pl_public}"
+      method: DELETE
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}

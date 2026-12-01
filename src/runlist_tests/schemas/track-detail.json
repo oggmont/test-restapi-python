@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/track-detail.json",
+  "title": "GET /tracks/{id}",
+  "type": "object",
+  "required": ["track_id", "name", "duration_ms", "duration", "composer", "song", "album", "artist", "artists"],
+  "properties": {
+    "track_id": { "$ref": "common.json#/$defs/id" },
+    "name": { "type": "string" },
+    "disc_number": { "type": ["integer", "null"] },
+    "track_number": { "type": ["integer", "null"] },
+    "duration_ms": { "$ref": "common.json#/$defs/count" },
+    "duration": { "$ref": "common.json#/$defs/duration" },
+    "composer": { "$ref": "common.json#/$defs/nullable-string" },
+    "isrc": { "$ref": "common.json#/$defs/nullable-string" },
+    "song": {
+      "anyOf": [
+        { "type": "object", "required": ["song_id", "title"],
+          "properties": { "song_id": { "$ref": "common.json#/$defs/id" }, "title": { "type": "string" } } },
+        { "type": "null" }
+      ]
+    },
+    "album": {
+      "type": "object",
+      "required": ["album_id", "title", "slug"],
+      "properties": {
+        "album_id": { "$ref": "common.json#/$defs/id" },
+        "title": { "type": "string" },
+        "slug": { "type": "string" },
+        "release_date": { "$ref": "common.json#/$defs/date" },
+        "release_year": { "$ref": "common.json#/$defs/year" }
+      }
+    },
+    "artist": { "$ref": "common.json#/$defs/nullable-artist-ref" },
+    "artists": { "type": "array", "items": { "type": "string" } },
+    "genre": {
+      "anyOf": [
+        { "type": "object", "required": ["genre_id", "name"],
+          "properties": { "genre_id": { "$ref": "common.json#/$defs/id" }, "name": { "type": "string" } } },
+        { "type": "null" }
+      ]
+    },
+    "is_liked": { "type": "boolean" }
+  }
+}

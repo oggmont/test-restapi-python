@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/followed-artist-page.json",
+  "title": "GET /me/following/artists",
+  "allOf": [ { "$ref": "common.json#/$defs/page" } ],
+  "properties": {
+    "items": {
+      "items": {
+        "type": "object",
+        "required": ["followed_at", "artist"],
+        "properties": {
+          "followed_at": { "$ref": "common.json#/$defs/timestamp" },
+          "artist": { "$ref": "common.json#/$defs/artist-card" }
+        }
+      }
+    }
+  }
+}

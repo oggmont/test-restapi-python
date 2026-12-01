@@ -1,0 +1,176 @@
+# T-PL-08 POST /playlists/{id}/copy
+# Auth: ✓ · Covers: PL-20, G-04 · Data: pl_public, pl_private, stranger, fresh
+# `sweep` deletes the copies after each test (also a copy the API should have refused).
+---
+test_name: T-PL-08-H1 copy a public playlist
+marks:
+  - usefixtures: [sweep, pl_public, stranger, catalog]
+stages:
+  - name: copy, no body
+    request:
+      url: "{base_url}/playlists/{pl_public}/copy"
+      method: POST
+      headers: {Authorization: "Bearer {stranger.token}"}
+    response:
+      status_code: 201
+      json:
+        name: "Shown {run}"
+        owner: {username: "{stranger}"}
+        visibility: private
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: playlist-detail}
+        - function: runlist_tests.verify:location
+          extra_kwargs: {template: "/api/v1/playlists/<playlist_id>"}
+        - function: runlist_tests.verify:differs
+          extra_kwargs: {path: playlist_id, other: "{pl_public}"}
+      save:
+        json: {copy: playlist_id}
+  - name: the same tracks in the same order
+    request:
+      url: "{base_url}/playlists/{copy}/tracks"
+      method: GET
+      headers: {Authorization: "Bearer {stranger.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:track_order
+        extra_kwargs: {expected: ["{catalog.t1}", "{catalog.t2}", "{catalog.t3}"]}
+---
+test_name: T-PL-08-H2 copy with a new name
+marks:
+  - usefixtures: [sweep, pl_public, stranger]
+stages:
+  - name: copy with a name
+    request:
+      url: "{base_url}/playlists/{pl_public}/copy"
+      method: POST
+      headers: {Authorization: "Bearer {stranger.token}"}
+      json: {name: "My copy {run}"}
+    response:
+      status_code: 201
+      json:
+        name: "My copy {run}"
+---
+test_name: T-PL-08-H3 the owner copies their own private playlist
+marks:
+  - usefixtures: [sweep, pl_private, owner]
+stages:
+  - name: as owner
+    request:
+      url: "{base_url}/playlists/{pl_private}/copy"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 201
+---
+test_name: T-PL-08-N2 someone else's private playlist
+marks:
+  - usefixtures: [sweep, pl_private, stranger]
+stages:
+  - name: as stranger
+    request:
+      url: "{base_url}/playlists/{pl_private}/copy"
+      method: POST
+      headers: {Authorization: "Bearer {stranger.token}"}
+    response:
+      status_code: 404
+---
+test_name: T-PL-08-N1 unknown ID
+marks:
+  - usefixtures: [sweep, stranger]
+stages:
+  - name: missing ID
+    request:
+      url: "{base_url}/playlists/{missing_id}/copy"
+      method: POST
+      headers: {Authorization: "Bearer {stranger.token}"}
+    response:
+      status_code: 404
+      json:
+        error: {code: not_found}
+---
+test_name: T-PL-08-I1 name too long
+marks:
+  - usefixtures: [sweep, pl_public, stranger]
+stages:
+  - name: name 121 characters
+    request:
+      url: "{base_url}/playlists/{pl_public}/copy"
+      method: POST
+      headers: {Authorization: "Bearer {stranger.token}"}
+      json: {name: "{text.x121}"}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {fields: [name]}
+---
+test_name: T-PL-08-I2 malformed JSON
+marks:
+  - usefixtures: [sweep, pl_public, stranger]
+stages:
+  - name: malformed body
+    request:
+      url: "{base_url}/playlists/{pl_public}/copy"
+      method: POST
+      headers: {Authorization: "Bearer {stranger.token}", Content-Type: application/json}
+      data: '{{"name": '
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-PL-08-L1 the caller already owns 20
+marks:
+  - usefixtures: [fresh_full, pl_public]
+stages:
+  - name: as fresh with 20 playlists
+    request:
+      url: "{base_url}/playlists/{pl_public}/copy"
+      method: POST
+      headers: {Authorization: "Bearer {fresh_full.token}"}
+    response:
+      status_code: 422
+      json:
+        error: {code: playlist_limit_reached}
+---
+test_name: T-PL-08-L2 source over 20 tracks
+marks:
+  - skip: "Q-T-06: no public playlist over 20 tracks exists to copy, so the case can't be reached"
+stages:
+  - name: not reachable
+    request:
+      url: "{base_url}/playlists/random"
+      method: GET
+    response:
+      status_code: 200
+---
+test_name: T-PL-08-E1 empty name
+marks:
+  - usefixtures: [sweep, pl_public, stranger]
+stages:
+  - name: name ""
+    request:
+      url: "{base_url}/playlists/{pl_public}/copy"
+      method: POST
+      headers: {Authorization: "Bearer {stranger.token}"}
+      json: {name: ""}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {fields: [name]}
+---
+test_name: T-PL-08-U1 no token
+marks:
+  - usefixtures: [pl_public]
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/playlists/{pl_public}/copy"
+      method: POST
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}

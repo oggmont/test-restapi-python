@@ -1,0 +1,54 @@
+# T-USR-05 GET /users/{username}/following
+# Auth: – · Covers: USR-04 · Data: as T-USR-04
+---
+test_name: T-USR-05-H1 whom a user follows
+marks:
+  - usefixtures: [owner, stranger]
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/users/{stranger}/following"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: user-card-page}
+        - function: runlist_tests.verify:contains
+          extra_kwargs: {path: "items[].username", value: "{owner}"}
+---
+test_name: T-USR-05-N1 unknown user
+stages:
+  - name: missing username
+    request:
+      url: "{base_url}/users/{missing}/following"
+      method: GET
+    response:
+      status_code: 404
+      json:
+        error: {code: not_found}
+---
+test_name: T-USR-05-I1 paging out of range
+marks:
+  - usefixtures: [stranger]
+stages:
+  - name: offset=-1
+    request:
+      url: "{base_url}/users/{stranger}/following"
+      method: GET
+      params: {offset: -1}
+    response:
+      status_code: 422
+---
+test_name: T-USR-05-E1 follows nobody
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: fresh's following
+    request:
+      url: "{base_url}/users/{fresh}/following"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:empty_page

@@ -1,0 +1,49 @@
+# T-CAT-04 GET /artists/{slug}/members
+# Auth: – · Covers: CAT-04, CAT-05
+---
+test_name: T-CAT-04-H1 band line-up, one row per stint
+marks:
+  - usefixtures: [catalog]
+stages:
+  - name: anon, {catalog.band2}
+    request:
+      url: "{base_url}/artists/{catalog.band2}/members"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: member-list}
+        - function: runlist_tests.verify:count
+          extra_kwargs: {path: "items[?name=='Richard Wright']", expected: 2}
+        - function: runlist_tests.verify:item_has
+          extra_kwargs: {where: {name: Richard Wright, joined_year: 1965}, has: {left_year: 1979}}
+        - function: runlist_tests.verify:item_has
+          extra_kwargs: {where: {name: Richard Wright, joined_year: 1987}, has: {left_year: 2008}}
+        - function: runlist_tests.verify:every_has
+          extra_kwargs: {path: items, keys: [person_id, name, roles, joined_year, left_year]}
+---
+test_name: T-CAT-04-H2 solo artist
+marks:
+  - usefixtures: [catalog]
+stages:
+  - name: "{catalog.solo}"
+    request:
+      url: "{base_url}/artists/{catalog.solo}/members"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:equals
+        extra_kwargs: {path: "items[].name", expected: [José José]}
+---
+test_name: T-CAT-04-N1 unknown artist
+stages:
+  - name: missing slug
+    request:
+      url: "{base_url}/artists/{missing}/members"
+      method: GET
+    response:
+      status_code: 404
+      json:
+        error: {code: not_found}

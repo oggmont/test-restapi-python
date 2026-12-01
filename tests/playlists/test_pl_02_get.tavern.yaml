@@ -1,0 +1,140 @@
+# T-PL-02 GET /playlists/{id}
+# Auth: – / ✓ · Covers: PL-06 to PL-09, ROLE-09 to ROLE-17 · Data: fixture playlists
+---
+test_name: T-PL-02-H1 public playlist, anon
+marks:
+  - usefixtures: [pl_public, owner]
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/playlists/{pl_public}"
+      method: GET
+    response:
+      status_code: 200
+      headers:
+        ETag: !anystr
+      json:
+        playlist_id: !int "{pl_public.id}"
+        name: "Shown {run}"
+        visibility: public
+        owner: {username: "{owner}"}
+        track_count: 3
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: playlist-detail}
+        - function: runlist_tests.verify:no_key
+          extra_kwargs: {path: "@", key: my_access}
+        - function: runlist_tests.verify:no_key
+          extra_kwargs: {path: "@", key: share_token}
+---
+test_name: T-PL-02-H2 the owner sees the share token
+marks:
+  - usefixtures: [pl_private, owner]
+stages:
+  - name: as owner
+    request:
+      url: "{base_url}/playlists/{pl_private}"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      json:
+        share_token: !anystr
+        my_access: {can_view: true, can_edit: true, is_following: false}
+---
+test_name: T-PL-02-H3 a viewer opens a private playlist
+marks:
+  - usefixtures: [pl_shared, viewer]
+stages:
+  - name: as viewer
+    request:
+      url: "{base_url}/playlists/{pl_shared}"
+      method: GET
+      headers: {Authorization: "Bearer {viewer.token}"}
+    response:
+      status_code: 200
+      json:
+        my_access: {can_view: true, can_edit: false}
+      verify_response_with:
+        function: runlist_tests.verify:no_key
+        extra_kwargs: {path: "@", key: share_token}
+---
+test_name: T-PL-02-H4 editor
+marks:
+  - usefixtures: [pl_shared, editor]
+stages:
+  - name: as editor
+    request:
+      url: "{base_url}/playlists/{pl_shared}"
+      method: GET
+      headers: {Authorization: "Bearer {editor.token}"}
+    response:
+      status_code: 200
+      json:
+        my_access: {can_edit: true}
+      verify_response_with:
+        function: runlist_tests.verify:no_key
+        extra_kwargs: {path: "@", key: share_token}
+---
+test_name: T-PL-02-H5 is_following
+marks:
+  - usefixtures: [pl_public, owner]
+stages:
+  - name: as owner, who favorites it
+    request:
+      url: "{base_url}/playlists/{pl_public}"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      json:
+        my_access: {is_following: true}
+---
+test_name: T-PL-02-N2 private, anon
+marks:
+  - usefixtures: [pl_private]
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/playlists/{pl_private}"
+      method: GET
+    response:
+      status_code: 404
+      json:
+        error: {code: not_found}
+---
+test_name: T-PL-02-N2b private, stranger
+marks:
+  - usefixtures: [pl_private, stranger]
+stages:
+  - name: as stranger
+    request:
+      url: "{base_url}/playlists/{pl_private}"
+      method: GET
+      headers: {Authorization: "Bearer {stranger.token}"}
+    response:
+      status_code: 404
+      json:
+        error: {code: not_found}
+---
+test_name: T-PL-02-N1 unknown ID
+stages:
+  - name: missing ID
+    request:
+      url: "{base_url}/playlists/{missing_id}"
+      method: GET
+    response:
+      status_code: 404
+      json:
+        error: {code: not_found}
+---
+test_name: T-PL-02-I1 wrong type
+stages:
+  - name: /playlists/abc
+    request:
+      url: "{base_url}/playlists/abc"
+      method: GET
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}

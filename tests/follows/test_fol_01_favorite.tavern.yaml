@@ -1,0 +1,235 @@
+# T-FOL-01 PUT /me/following/playlists/{id} (favorite)
+# Auth: ✓ · Covers: FOL-01, FOL-07, G-01, G-01b, G-10, DB-01 to DB-03 · Data: fresh with a new private
+# playlist P (pl_own); pl_public; pl_private; `full`: a user at the 5-favorite limit with a 6th playlist Q
+---
+test_name: T-FOL-01-H1 favorite your own private playlist
+marks:
+  - usefixtures: [fresh, pl_own]
+stages:
+  - name: favorite P
+    request:
+      url: "{base_url}/me/following/playlists/{pl_own}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      json:
+        playlist_id: !int "{pl_own.id}"
+        is_favorite: true
+        visibility: public
+        follower_count: 1
+        my_favorite_count: 1
+      verify_response_with:
+        function: runlist_tests.verify:schema
+        extra_kwargs: {name: favorite-state}
+  - name: anyone can open it now
+    request:
+      url: "{base_url}/playlists/{pl_own}"
+      method: GET
+    response:
+      status_code: 200
+---
+test_name: T-FOL-01-H2 idempotent
+marks:
+  - usefixtures: [fresh, pl_own]
+stages:
+  - name: favorite P
+    request:
+      url: "{base_url}/me/following/playlists/{pl_own}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+  - name: again
+    request:
+      url: "{base_url}/me/following/playlists/{pl_own}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      json:
+        follower_count: 1
+        my_favorite_count: 1
+---
+test_name: T-FOL-01-H3 favorite someone else's public playlist
+marks:
+  - usefixtures: [fresh, pl_public]
+stages:
+  - name: favorite pl_public
+    request:
+      url: "{base_url}/me/following/playlists/{pl_public}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      json:
+        is_favorite: true
+finally:
+  - name: unfavorite it afterwards
+    request:
+      url: "{base_url}/me/following/playlists/{pl_public}"
+      method: DELETE
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+---
+test_name: T-FOL-01-H4 replace a favorite at the limit
+marks:
+  - p3
+  - usefixtures: [full]
+stages:
+  - name: favorite Q, replacing the first
+    request:
+      url: "{base_url}/me/following/playlists/{full.spare}"
+      method: PUT
+      headers: {Authorization: "Bearer {full.user.token}"}
+      json: {replaces: !int "{full.favorites[0].id}"}
+    response:
+      status_code: 200
+      json:
+        playlist_id: !int "{full.spare.id}"
+        is_favorite: true
+        my_favorite_count: 5
+        replaced:
+          playlist_id: !int "{full.favorites[0].id}"
+          visibility: private
+          follower_count: 0
+      verify_response_with:
+        function: runlist_tests.verify:schema
+        extra_kwargs: {name: favorite-state}
+---
+test_name: T-FOL-01-L1 sixth favorite
+marks:
+  - usefixtures: [full]
+stages:
+  - name: favorite Q without a body
+    request:
+      url: "{base_url}/me/following/playlists/{full.spare}"
+      method: PUT
+      headers: {Authorization: "Bearer {full.user.token}"}
+    response:
+      status_code: 422
+      json:
+        error: {code: favorite_limit_reached}
+  - name: Q stays private
+    request:
+      url: "{base_url}/playlists/{full.spare}"
+      method: GET
+      headers: {Authorization: "Bearer {full.user.token}"}
+    response:
+      status_code: 200
+      json:
+        visibility: private
+---
+test_name: T-FOL-01-N2 someone else's private playlist
+marks:
+  - usefixtures: [fresh, pl_private]
+stages:
+  - name: favorite pl_private
+    request:
+      url: "{base_url}/me/following/playlists/{pl_private}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 404
+---
+test_name: T-FOL-01-N1 unknown playlist
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: missing ID
+    request:
+      url: "{base_url}/me/following/playlists/{missing_id}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 404
+      json:
+        error: {code: not_found}
+---
+test_name: T-FOL-01-N1b replaces isn't a favorite, nothing changed
+marks:
+  - usefixtures: [fresh, pl_own, pl_private]
+stages:
+  - name: replaces pl_private
+    request:
+      url: "{base_url}/me/following/playlists/{pl_own}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+      json: {replaces: !int "{pl_private.id}"}
+    response:
+      status_code: 404
+  - name: P is still private
+    request:
+      url: "{base_url}/playlists/{pl_own}"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      json:
+        visibility: private
+---
+test_name: T-FOL-01-I1 wrong type
+marks:
+  - usefixtures: [fresh, pl_own]
+stages:
+  - name: /me/following/playlists/abc
+    request:
+      url: "{base_url}/me/following/playlists/abc"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+  - name: replaces "x"
+    request:
+      url: "{base_url}/me/following/playlists/{pl_own}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+      json: {replaces: x}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-FOL-01-I2 replaces not positive
+marks:
+  - usefixtures: [fresh, pl_own]
+stages:
+  - name: replaces 0
+    request:
+      url: "{base_url}/me/following/playlists/{pl_own}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+      json: {replaces: 0}
+    response:
+      status_code: 422
+---
+test_name: T-FOL-01-E1 empty object is the same as no body
+marks:
+  - usefixtures: [fresh, pl_own]
+stages:
+  - name: empty object
+    request:
+      url: "{base_url}/me/following/playlists/{pl_own}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+      json: {}
+    response:
+      status_code: 200
+      json:
+        is_favorite: true
+---
+test_name: T-FOL-01-U1 no token
+marks:
+  - usefixtures: [pl_public]
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/me/following/playlists/{pl_public}"
+      method: PUT
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}

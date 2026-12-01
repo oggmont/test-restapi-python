@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/collaborator-list.json",
+  "title": "GET /playlists/{id}/collaborators",
+  "type": "object",
+  "required": ["items"],
+  "properties": { "items": { "type": "array", "items": { "$ref": "collaborator.json" } } }
+}

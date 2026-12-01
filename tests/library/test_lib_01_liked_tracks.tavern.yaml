@@ -1,0 +1,125 @@
+# T-LIB-01 GET /me/tracks
+# Auth: ✓ · Covers: LIB-03, GEN-11, GEN-12 · Data: fresh (the list starts empty)
+---
+test_name: T-LIB-01-H1 liked tracks, newest first
+marks:
+  - usefixtures: [fresh, catalog]
+stages:
+  - name: like {catalog.t1}
+    request:
+      url: "{base_url}/me/tracks/{catalog.t1}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 204
+  - name: then {catalog.t2}
+    request:
+      url: "{base_url}/me/tracks/{catalog.t2}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 204
+  - name: the list
+    request:
+      url: "{base_url}/me/tracks"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: saved-track-page}
+        - function: runlist_tests.verify:equals
+          extra_kwargs: {path: "items[].track.track_id", expected: ["{catalog.t2}", "{catalog.t1}"]}
+        - function: runlist_tests.verify:every_has
+          extra_kwargs: {path: items, keys: [saved_at, track]}
+---
+test_name: T-LIB-01-H2 keyset cursor
+marks:
+  - usefixtures: [fresh, catalog]
+stages:
+  - name: like {catalog.t1}
+    request:
+      url: "{base_url}/me/tracks/{catalog.t1}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 204
+  - name: then {catalog.t2}
+    request:
+      url: "{base_url}/me/tracks/{catalog.t2}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 204
+  - name: read saved_at of {catalog.t2}
+    request:
+      url: "{base_url}/me/tracks"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      save:
+        json: {cursor: "items[0].saved_at"}
+  - name: before it
+    request:
+      url: "{base_url}/me/tracks"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+      params: {before: "{cursor}", before_id: "{catalog.t2}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:equals
+        extra_kwargs: {path: "items[].track.track_id", expected: ["{catalog.t1}"]}
+---
+test_name: T-LIB-01-I1 bad cursor
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: before=yesterday
+    request:
+      url: "{base_url}/me/tracks?before=yesterday"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-LIB-01-I2 paging out of range
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: limit=0
+    request:
+      url: "{base_url}/me/tracks?limit=0"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 422
+---
+test_name: T-LIB-01-E1 nothing liked
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: as fresh
+    request:
+      url: "{base_url}/me/tracks"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:empty_page
+---
+test_name: T-LIB-01-U1 no token
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/me/tracks"
+      method: GET
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}

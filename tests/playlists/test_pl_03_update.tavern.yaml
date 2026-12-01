@@ -1,0 +1,267 @@
+# T-PL-03 PATCH /playlists/{id} (edit details)
+# Auth: owner · Covers: PL-10 to PL-12, PL-23, PL-25, G-11 · Data: pl_fresh owned by owner, editor as editor
+---
+test_name: T-PL-03-H1 rename and describe
+marks:
+  - usefixtures: [pl_fresh, owner]
+stages:
+  - name: PATCH with If-Match
+    request:
+      url: "{base_url}/playlists/{pl_fresh}"
+      method: PATCH
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_fresh.etag}"}
+      json: {name: "Road Trip {run}", description: Add yours!}
+    response:
+      status_code: 200
+      headers:
+        ETag: !anystr
+      json:
+        name: "Road Trip {run}"
+        description: Add yours!
+      verify_response_with:
+        function: runlist_tests.verify:schema
+        extra_kwargs: {name: playlist-detail}
+  - name: GET shows them
+    request:
+      url: "{base_url}/playlists/{pl_fresh}"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      json:
+        name: "Road Trip {run}"
+        description: Add yours!
+---
+test_name: T-PL-03-H2 without If-Match (D-T-02)
+marks:
+  - usefixtures: [pl_fresh, owner]
+stages:
+  - name: PATCH without If-Match
+    request:
+      url: "{base_url}/playlists/{pl_fresh}"
+      method: PATCH
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {name: "No match {run}"}
+    response:
+      status_code: 200
+      json:
+        name: "No match {run}"
+---
+test_name: T-PL-03-H3 null clears the description
+marks:
+  - usefixtures: [pl_fresh, owner]
+stages:
+  - name: set a description
+    request:
+      url: "{base_url}/playlists/{pl_fresh}"
+      method: PATCH
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {description: To be cleared}
+    response:
+      status_code: 200
+  - name: description null
+    request:
+      url: "{base_url}/playlists/{pl_fresh}"
+      method: PATCH
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {description: null}
+    response:
+      status_code: 200
+      json:
+        description: null
+---
+test_name: T-PL-03-I1 visibility can't be changed
+marks:
+  - usefixtures: [pl_fresh, owner]
+stages:
+  - name: visibility private
+    request:
+      url: "{base_url}/playlists/{pl_fresh}"
+      method: PATCH
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {visibility: private}
+    response:
+      status_code: 422
+      json:
+        error: {code: visibility_follows_favorites}
+---
+test_name: T-PL-03-I2 too long, bad URL
+marks:
+  - usefixtures: [pl_fresh, owner]
+stages:
+  - name: name 121 characters
+    request:
+      url: "{base_url}/playlists/{pl_fresh}"
+      method: PATCH
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {name: "{text.x121}"}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {fields: [name]}
+  - name: cover_url ftp://x
+    request:
+      url: "{base_url}/playlists/{pl_fresh}"
+      method: PATCH
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {cover_url: "ftp://x"}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {fields: [cover_url]}
+---
+test_name: T-PL-03-I3 malformed JSON
+marks:
+  - usefixtures: [pl_fresh, owner]
+stages:
+  - name: malformed body
+    request:
+      url: "{base_url}/playlists/{pl_fresh}"
+      method: PATCH
+      headers: {Authorization: "Bearer {owner.token}", Content-Type: application/json}
+      data: '{{"name": '
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-PL-03-I4 wrong type in path
+marks:
+  - usefixtures: [owner]
+stages:
+  - name: /playlists/abc
+    request:
+      url: "{base_url}/playlists/abc"
+      method: PATCH
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {name: x}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-PL-03-P1 stale version, nothing changed
+marks:
+  - usefixtures: [pl_fresh, owner]
+stages:
+  - name: If-Match stale
+    request:
+      url: "{base_url}/playlists/{pl_fresh}"
+      method: PATCH
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{stale}"}
+      json: {name: "Stale {run}"}
+    response:
+      status_code: 412
+      json:
+        error: {code: precondition_failed}
+  - name: the name is unchanged
+    request:
+      url: "{base_url}/playlists/{pl_fresh}"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      json:
+        name: "{pl_fresh.name}"
+---
+test_name: T-PL-03-P3 weak tag
+marks:
+  - usefixtures: [pl_fresh, owner]
+stages:
+  - name: If-Match W/"<version>"
+    request:
+      url: "{base_url}/playlists/{pl_fresh}"
+      method: PATCH
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_fresh.weak_etag}"}
+      json: {name: "Weak {run}"}
+    response:
+      status_code: 412
+---
+test_name: T-PL-03-F1 an editor can't edit details
+marks:
+  - usefixtures: [pl_fresh, editor]
+stages:
+  - name: as editor
+    request:
+      url: "{base_url}/playlists/{pl_fresh}"
+      method: PATCH
+      headers: {Authorization: "Bearer {editor.token}"}
+      json: {name: "Editor {run}"}
+    response:
+      status_code: 403
+      json:
+        error: {code: forbidden}
+---
+test_name: T-PL-03-N2 stranger, private
+marks:
+  - usefixtures: [pl_fresh, stranger]
+stages:
+  - name: as stranger
+    request:
+      url: "{base_url}/playlists/{pl_fresh}"
+      method: PATCH
+      headers: {Authorization: "Bearer {stranger.token}"}
+      json: {name: "Stranger {run}"}
+    response:
+      status_code: 404
+---
+test_name: T-PL-03-N1 unknown ID
+marks:
+  - usefixtures: [owner]
+stages:
+  - name: missing ID
+    request:
+      url: "{base_url}/playlists/{missing_id}"
+      method: PATCH
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {name: x}
+    response:
+      status_code: 404
+      json:
+        error: {code: not_found}
+---
+test_name: T-PL-03-E1 blank name
+marks:
+  - usefixtures: [pl_fresh, owner]
+stages:
+  - name: name ""
+    request:
+      url: "{base_url}/playlists/{pl_fresh}"
+      method: PATCH
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {name: ""}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {fields: [name]}
+---
+test_name: T-PL-03-E2 no body
+marks:
+  - usefixtures: [pl_fresh, owner]
+stages:
+  - name: no body
+    request:
+      url: "{base_url}/playlists/{pl_fresh}"
+      method: PATCH
+      headers: {Authorization: "Bearer {owner.token}", Content-Type: application/json}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-PL-03-U1 no token
+marks:
+  - usefixtures: [pl_public]
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/playlists/{pl_public}"
+      method: PATCH
+      json: {name: x}
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}

@@ -1,0 +1,117 @@
+# T-LIB-04 GET /me/tracks/contains?ids=
+# Auth: ✓ · Covers: LIB-04, LIB-05 · Data: fresh
+---
+test_name: T-LIB-04-H1 liked or not, per ID
+marks:
+  - usefixtures: [fresh, catalog]
+stages:
+  - name: like {catalog.t1}
+    request:
+      url: "{base_url}/me/tracks/{catalog.t1}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 204
+  - name: three IDs
+    request:
+      url: "{base_url}/me/tracks/contains?ids={catalog.t1},{catalog.t2},{catalog.t3}"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: contains-map}
+        - function: runlist_tests.verify:value
+          extra_kwargs: {path: '"{catalog.t1}"', expected: true}
+        - function: runlist_tests.verify:value
+          extra_kwargs: {path: '"{catalog.t2}"', expected: false}
+        - function: runlist_tests.verify:value
+          extra_kwargs: {path: '"{catalog.t3}"', expected: false}
+---
+test_name: T-LIB-04-H2 unknown IDs answer false
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: a missing ID
+    request:
+      url: "{base_url}/me/tracks/contains?ids={missing_id}"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:value
+        extra_kwargs: {path: '"{missing_id}"', expected: false}
+---
+test_name: T-LIB-04-I1 wrong type
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: ids=abc
+    request:
+      url: "{base_url}/me/tracks/contains?ids=abc"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-LIB-04-I2 not positive
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: ids=0
+    request:
+      url: "{base_url}/me/tracks/contains?ids=0"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 422
+---
+test_name: T-LIB-04-I3 too many
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: 101 IDs
+    request:
+      url: "{base_url}/me/tracks/contains?ids={text.ids101}"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 422
+---
+test_name: T-LIB-04-E1 empty or missing
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: ids=
+    request:
+      url: "{base_url}/me/tracks/contains?ids="
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 422
+  - name: no ids
+    request:
+      url: "{base_url}/me/tracks/contains"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-LIB-04-U1 no token
+marks:
+  - usefixtures: [catalog]
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/me/tracks/contains?ids={catalog.t1}"
+      method: GET
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}

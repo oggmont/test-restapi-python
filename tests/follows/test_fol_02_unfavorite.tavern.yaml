@@ -1,0 +1,168 @@
+# T-FOL-02 DELETE /me/following/playlists/{id} (unfavorite)
+# Auth: ✓ · Covers: FOL-01, G-01, G-11, D-12 · Data: fresh with a favorited own playlist P (pl_own);
+# a second fresh user fresh2
+---
+test_name: T-FOL-02-H1 the last favorite makes it private
+marks:
+  - usefixtures: [fresh, pl_own]
+stages:
+  - name: favorite P
+    request:
+      url: "{base_url}/me/following/playlists/{pl_own}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+  - name: unfavorite P
+    request:
+      url: "{base_url}/me/following/playlists/{pl_own}"
+      method: DELETE
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      json:
+        is_favorite: false
+        visibility: private
+        follower_count: 0
+      verify_response_with:
+        function: runlist_tests.verify:schema
+        extra_kwargs: {name: favorite-state}
+  - name: anon can't open it
+    request:
+      url: "{base_url}/playlists/{pl_own}"
+      method: GET
+    response:
+      status_code: 404
+---
+test_name: T-FOL-02-H2 it stays public while others keep it
+marks:
+  - usefixtures: [fresh, fresh2, pl_own]
+stages:
+  - name: fresh favorites P
+    request:
+      url: "{base_url}/me/following/playlists/{pl_own}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+  - name: fresh2 favorites P
+    request:
+      url: "{base_url}/me/following/playlists/{pl_own}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh2.token}"}
+    response:
+      status_code: 200
+  - name: fresh, the owner, unfavorites
+    request:
+      url: "{base_url}/me/following/playlists/{pl_own}"
+      method: DELETE
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      json:
+        visibility: public
+        follower_count: 1
+  - name: still in fresh2's favorites
+    request:
+      url: "{base_url}/users/{fresh2}/favorites"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:contains
+        extra_kwargs: {path: "items[].playlist_id", value: "{pl_own}"}
+---
+test_name: T-FOL-02-H3 the last non-owner favorite goes
+marks:
+  - usefixtures: [fresh, fresh2, pl_own]
+stages:
+  - name: fresh favorites P
+    request:
+      url: "{base_url}/me/following/playlists/{pl_own}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+  - name: fresh2 favorites P
+    request:
+      url: "{base_url}/me/following/playlists/{pl_own}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh2.token}"}
+    response:
+      status_code: 200
+  - name: fresh unfavorites (H2)
+    request:
+      url: "{base_url}/me/following/playlists/{pl_own}"
+      method: DELETE
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+  - name: fresh2 unfavorites
+    request:
+      url: "{base_url}/me/following/playlists/{pl_own}"
+      method: DELETE
+      headers: {Authorization: "Bearer {fresh2.token}"}
+    response:
+      status_code: 200
+      json:
+        visibility: private
+  - name: fresh2 can't open it any more
+    request:
+      url: "{base_url}/playlists/{pl_own}"
+      method: GET
+      headers: {Authorization: "Bearer {fresh2.token}"}
+    response:
+      status_code: 404
+---
+test_name: T-FOL-02-H4 idempotent
+marks:
+  - usefixtures: [fresh, pl_own]
+stages:
+  - name: unfavorite a playlist that isn't a favorite
+    request:
+      url: "{base_url}/me/following/playlists/{pl_own}"
+      method: DELETE
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      json:
+        is_favorite: false
+---
+test_name: T-FOL-02-N1 unknown playlist (Q-T-02, closed)
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: missing ID
+    request:
+      url: "{base_url}/me/following/playlists/{missing_id}"
+      method: DELETE
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 404
+---
+test_name: T-FOL-02-I1 wrong type
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: /me/following/playlists/abc
+    request:
+      url: "{base_url}/me/following/playlists/abc"
+      method: DELETE
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-FOL-02-U1 no token
+marks:
+  - usefixtures: [pl_public]
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/me/following/playlists/{pl_public}"
+      method: DELETE
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}

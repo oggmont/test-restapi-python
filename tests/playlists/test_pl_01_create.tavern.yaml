@@ -1,0 +1,315 @@
+# T-PL-01 POST /playlists (create)
+# Auth: ✓ · Covers: PL-02 to PL-05, PL-21, G-03, G-04, G-10 · Data: owner, fresh, {t1}…{t3}, {t_many}
+# `sweep` deletes what the owner created after each test (also a playlist the API should have refused).
+---
+test_name: T-PL-01-H1 create with tracks
+marks:
+  - usefixtures: [sweep, owner, catalog]
+stages:
+  - name: create
+    request:
+      url: "{base_url}/playlists"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}"}
+      json:
+        name: "Sunday {run}"
+        description: Coffee and vinyl.
+        track_ids: !force_original_structure "{catalog.t123}"
+    response:
+      status_code: 201
+      headers:
+        ETag: !anystr
+      json:
+        name: "Sunday {run}"
+        description: Coffee and vinyl.
+        visibility: private
+        share_token: !anystr
+        owner: {username: "{owner}"}
+        track_count: 3
+        follower_count: 0
+        is_collaborative: false
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: playlist-detail}
+        - function: runlist_tests.verify:location
+          extra_kwargs: {template: "/api/v1/playlists/<playlist_id>"}
+      save:
+        json: {created: playlist_id}
+  - name: its tracks, in order
+    request:
+      url: "{base_url}/playlists/{created}/tracks"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:track_order
+        extra_kwargs: {expected: ["{catalog.t1}", "{catalog.t2}", "{catalog.t3}"]}
+---
+test_name: T-PL-01-H2 name only
+marks:
+  - usefixtures: [sweep, owner]
+stages:
+  - name: create
+    request:
+      url: "{base_url}/playlists"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {name: "Empty {run}"}
+    response:
+      status_code: 201
+      json:
+        track_count: 0
+---
+test_name: T-PL-01-H3 empty track list is allowed
+marks:
+  - usefixtures: [sweep, owner]
+stages:
+  - name: create
+    request:
+      url: "{base_url}/playlists"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {name: "No tracks {run}", track_ids: []}
+    response:
+      status_code: 201
+      json:
+        track_count: 0
+---
+test_name: T-PL-01-I1 visibility can't be chosen
+marks:
+  - usefixtures: [sweep, owner]
+stages:
+  - name: visibility public
+    request:
+      url: "{base_url}/playlists"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {name: "Public {run}", visibility: public}
+    response:
+      status_code: 422
+      json:
+        error: {code: visibility_follows_favorites}
+---
+test_name: T-PL-01-I2 unknown track, nothing is created
+marks:
+  - usefixtures: [sweep, owner]
+stages:
+  - name: count before
+    request:
+      url: "{base_url}/me"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      save:
+        json: {before: owned_playlist_count}
+  - name: unknown track
+    request:
+      url: "{base_url}/playlists"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {name: "Ghost {run}", track_ids: [!int "{missing_id}"]}
+    response:
+      status_code: 422
+      json:
+        error: {code: unknown_track}
+  - name: count unchanged
+    request:
+      url: "{base_url}/me"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:value
+        extra_kwargs: {path: owned_playlist_count, expected: "{before}"}
+---
+test_name: T-PL-01-I3 track ID not positive
+marks:
+  - usefixtures: [sweep, owner]
+  - parametrize:
+      key: bad_id
+      vals: [0, -1]
+stages:
+  - name: track_ids [{bad_id}]
+    request:
+      url: "{base_url}/playlists"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {name: "Zero {run}", track_ids: [!int "{bad_id}"]}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {fields: [track_ids]}
+---
+test_name: T-PL-01-I4 too long or bad URL
+marks:
+  - usefixtures: [sweep, owner]
+stages:
+  - name: name 121 characters
+    request:
+      url: "{base_url}/playlists"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {name: "{text.x121}"}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {fields: [name]}
+  - name: description 2001 characters
+    request:
+      url: "{base_url}/playlists"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {name: "Long {run}", description: "{text.x2001}"}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {fields: [description]}
+  - name: cover_url ftp://x
+    request:
+      url: "{base_url}/playlists"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {name: "Cover {run}", cover_url: "ftp://x"}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {fields: [cover_url]}
+---
+test_name: T-PL-01-I5 wrong type
+marks:
+  - usefixtures: [sweep, owner]
+stages:
+  - name: track_ids "abc"
+    request:
+      url: "{base_url}/playlists"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {name: "Typed {run}", track_ids: abc}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-PL-01-I6 malformed JSON
+marks:
+  - usefixtures: [owner]
+stages:
+  - name: malformed body
+    request:
+      url: "{base_url}/playlists"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", Content-Type: application/json}
+      data: '{{"name": '
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-PL-01-L1 more than 20 tracks
+marks:
+  - usefixtures: [sweep, owner, catalog]
+stages:
+  - name: 21 tracks
+    request:
+      url: "{base_url}/playlists"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}"}
+      json:
+        name: "Too long {run}"
+        track_ids: !force_original_structure "{catalog.t_many}"
+    response:
+      status_code: 422
+      json:
+        error: {code: playlist_full}
+---
+test_name: T-PL-01-L2 21st owned playlist
+marks:
+  - usefixtures: [fresh_full]
+stages:
+  - name: one more
+    request:
+      url: "{base_url}/playlists"
+      method: POST
+      headers: {Authorization: "Bearer {fresh_full.token}"}
+      json: {name: "Twenty-one {run}"}
+    response:
+      status_code: 422
+      json:
+        error: {code: playlist_limit_reached}
+  - name: the 20 exist
+    request:
+      url: "{base_url}/me"
+      method: GET
+      headers: {Authorization: "Bearer {fresh_full.token}"}
+    response:
+      status_code: 200
+      json:
+        owned_playlist_count: 20
+---
+test_name: T-PL-01-E1 empty object
+marks:
+  - usefixtures: [sweep, owner]
+stages:
+  - name: empty object
+    request:
+      url: "{base_url}/playlists"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {code: validation_failed, fields: [name]}
+---
+test_name: T-PL-01-E2 blank name
+marks:
+  - usefixtures: [sweep, owner]
+  - parametrize:
+      key: blank
+      vals: ["", "   "]
+stages:
+  - name: name "{blank}"
+    request:
+      url: "{base_url}/playlists"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {name: "{blank}"}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {fields: [name]}
+---
+test_name: T-PL-01-E3 no body
+marks:
+  - usefixtures: [owner]
+stages:
+  - name: no body
+    request:
+      url: "{base_url}/playlists"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", Content-Type: application/json}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-PL-01-U1 no token
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/playlists"
+      method: POST
+      json: {name: x}
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}

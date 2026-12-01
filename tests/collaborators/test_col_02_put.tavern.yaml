@@ -1,0 +1,233 @@
+# T-COL-02 PUT /playlists/{id}/collaborators/{username} (add or change role)
+# Auth: owner · Covers: COL-02 to COL-05 · Data: pl_fresh owned by owner, editor as editor
+---
+test_name: T-COL-02-H1 add a viewer
+marks:
+  - usefixtures: [pl_fresh, owner, stranger]
+stages:
+  - name: add stranger as viewer
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/collaborators/{stranger}"
+      method: PUT
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {role: viewer}
+    response:
+      status_code: 201
+      json:
+        username: "{stranger}"
+        role: viewer
+      verify_response_with:
+        function: runlist_tests.verify:schema
+        extra_kwargs: {name: collaborator}
+  - name: listed as viewer
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/collaborators"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:item_has
+        extra_kwargs: {where: {username: "{stranger}"}, has: {role: viewer}}
+  - name: the stranger can now open the private playlist
+    request:
+      url: "{base_url}/playlists/{pl_fresh}"
+      method: GET
+      headers: {Authorization: "Bearer {stranger.token}"}
+    response:
+      status_code: 200
+---
+test_name: T-COL-02-H2 change the role
+marks:
+  - usefixtures: [pl_fresh, owner, stranger]
+stages:
+  - name: add as viewer
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/collaborators/{stranger}"
+      method: PUT
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {role: viewer}
+    response:
+      status_code: 201
+  - name: make editor
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/collaborators/{stranger}"
+      method: PUT
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {role: editor}
+    response:
+      status_code: 200
+      json:
+        role: editor
+---
+test_name: T-COL-02-H3 the same role again
+marks:
+  - usefixtures: [pl_fresh, owner, editor]
+stages:
+  - name: editor is already an editor
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/collaborators/{editor}"
+      method: PUT
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {role: editor}
+    response:
+      status_code: 200
+      json:
+        role: editor
+---
+test_name: T-COL-02-I1 invalid role
+marks:
+  - usefixtures: [pl_fresh, owner, stranger]
+  - parametrize:
+      key: role
+      vals: [owner, admin]
+stages:
+  - name: role {role}
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/collaborators/{stranger}"
+      method: PUT
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {role: "{role}"}
+    response:
+      status_code: 422
+---
+test_name: T-COL-02-I2 the owner can't be a collaborator
+marks:
+  - usefixtures: [pl_fresh, owner]
+stages:
+  - name: /collaborators/{owner}
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/collaborators/{owner}"
+      method: PUT
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {role: viewer}
+    response:
+      status_code: 422
+      json:
+        error: {code: owner_as_collaborator}
+---
+test_name: T-COL-02-I3 malformed JSON
+marks:
+  - usefixtures: [pl_fresh, owner, stranger]
+stages:
+  - name: malformed body
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/collaborators/{stranger}"
+      method: PUT
+      headers: {Authorization: "Bearer {owner.token}", Content-Type: application/json}
+      data: '{{"role": '
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-COL-02-N1 unknown user
+marks:
+  - usefixtures: [pl_fresh, owner]
+stages:
+  - name: missing username
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/collaborators/{missing}"
+      method: PUT
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {role: viewer}
+    response:
+      status_code: 404
+      json:
+        error: {code: not_found}
+---
+test_name: T-COL-02-N1b unknown playlist
+marks:
+  - usefixtures: [owner, stranger]
+stages:
+  - name: missing ID
+    request:
+      url: "{base_url}/playlists/{missing_id}/collaborators/{stranger}"
+      method: PUT
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {role: viewer}
+    response:
+      status_code: 404
+---
+test_name: T-COL-02-F1 an editor can't add
+marks:
+  - usefixtures: [pl_fresh, editor, stranger]
+stages:
+  - name: as editor
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/collaborators/{stranger}"
+      method: PUT
+      headers: {Authorization: "Bearer {editor.token}"}
+      json: {role: viewer}
+    response:
+      status_code: 403
+      json:
+        error: {code: forbidden}
+---
+test_name: T-COL-02-N2 stranger, private
+marks:
+  - usefixtures: [pl_fresh, stranger, viewer]
+stages:
+  - name: as stranger
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/collaborators/{stranger}"
+      method: PUT
+      headers: {Authorization: "Bearer {stranger.token}"}
+      json: {role: editor}
+    response:
+      status_code: 404
+---
+test_name: T-COL-02-E1 empty object or blank role
+marks:
+  - usefixtures: [pl_fresh, owner, stranger]
+stages:
+  - name: empty object
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/collaborators/{stranger}"
+      method: PUT
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {fields: [role]}
+  - name: role ""
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/collaborators/{stranger}"
+      method: PUT
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {role: ""}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {fields: [role]}
+---
+test_name: T-COL-02-E2 no body
+marks:
+  - usefixtures: [pl_fresh, owner, stranger]
+stages:
+  - name: no body
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/collaborators/{stranger}"
+      method: PUT
+      headers: {Authorization: "Bearer {owner.token}", Content-Type: application/json}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-COL-02-U1 no token
+marks:
+  - usefixtures: [pl_public, stranger]
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/playlists/{pl_public}/collaborators/{stranger}"
+      method: PUT
+      json: {role: viewer}
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}

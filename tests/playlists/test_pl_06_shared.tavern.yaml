@@ -1,0 +1,53 @@
+# T-PL-06 GET /playlists/shared/{share_token}
+# Auth: – · Covers: PL-15 to PL-17 · Data: pl_public and pl_private share tokens (read as owner)
+---
+test_name: T-PL-06-H1 open by share link
+marks:
+  - usefixtures: [pl_public]
+stages:
+  - name: anon, pl_public's token
+    request:
+      url: "{base_url}/playlists/shared/{pl_public.share_token}"
+      method: GET
+    response:
+      status_code: 200
+      json:
+        playlist_id: !int "{pl_public.id}"
+        name: "Shown {run}"
+        visibility: public
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: playlist-detail}
+        - function: runlist_tests.verify:no_key
+          extra_kwargs: {path: "@", key: share_token}
+---
+test_name: T-PL-06-N1 a private playlist's link is refused (PL-17)
+marks:
+  - usefixtures: [pl_private]
+stages:
+  - name: anon, pl_private's token
+    request:
+      url: "{base_url}/playlists/shared/{pl_private.share_token}"
+      method: GET
+    response:
+      status_code: 404
+---
+test_name: T-PL-06-N1b unknown token
+stages:
+  - name: a random UUID
+    request:
+      url: "{base_url}/playlists/shared/3f1c2b7e-0000-4000-8000-{run}{run}"
+      method: GET
+    response:
+      status_code: 404
+      json:
+        error: {code: not_found}
+---
+test_name: T-PL-06-I1 malformed token (PL-16)
+stages:
+  - name: /playlists/shared/abc
+    request:
+      url: "{base_url}/playlists/shared/abc"
+      method: GET
+    response:
+      status_code: 404

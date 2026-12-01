@@ -1,0 +1,203 @@
+# Cross-cutting tests (API-Test-Design.md §10): X-03 … X-07, X-10 … X-12.
+# X-01, X-02, X-08 and X-09 are data-driven over the run's data: tests/cross/test_x_data_driven.py.
+---
+test_name: X-03 unknown endpoint
+marks:
+  - known_issue("F-04")
+stages:
+  - name: anon, GET /api/v1/nothing-here
+    request:
+      url: "{base_url}/nothing-here"
+      method: GET
+    response:
+      status_code: 404
+      json:
+        error: {code: not_found}
+---
+test_name: X-03b unknown endpoint, with a token
+marks:
+  - usefixtures: [stranger]
+stages:
+  - name: as stranger, GET /api/v1/nothing-here
+    request:
+      url: "{base_url}/nothing-here"
+      method: GET
+      headers: {Authorization: "Bearer {stranger.token}"}
+    response:
+      status_code: 404
+      json:
+        error: {code: not_found}
+---
+test_name: X-04 API versions (GEN-02)
+stages:
+  - name: /api/v2 is refused
+    request:
+      url: "{origin}/api/v2/artists"
+      method: GET
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+  - name: /api/1 is v1
+    request:
+      url: "{origin}/api/1/artists"
+      method: GET
+    response:
+      status_code: 200
+  - name: /api/1.0 is v1
+    request:
+      url: "{origin}/api/1.0/artists"
+      method: GET
+    response:
+      status_code: 200
+---
+test_name: X-05 wrong method
+marks:
+  - known_issue("F-04")
+stages:
+  - name: anon, PUT /api/v1/artists
+    request:
+      url: "{base_url}/artists"
+      method: PUT
+      json: {}
+    response:
+      status_code: 405
+      json:
+        error: {code: method_not_allowed}
+---
+test_name: X-05b wrong method, with a token
+marks:
+  - usefixtures: [stranger]
+stages:
+  - name: as stranger, PUT /api/v1/artists
+    request:
+      url: "{base_url}/artists"
+      method: PUT
+      headers: {Authorization: "Bearer {stranger.token}"}
+      json: {}
+    response:
+      status_code: 405
+      json:
+        error: {code: method_not_allowed}
+---
+test_name: X-06 wrong media type
+marks:
+  - usefixtures: [stranger]
+stages:
+  - name: POST /playlists as text/plain
+    request:
+      url: "{base_url}/playlists"
+      method: POST
+      headers: {Authorization: "Bearer {stranger.token}", Content-Type: text/plain}
+      data: "name=x"
+    response:
+      status_code: 415
+      json:
+        error: {code: unsupported_media_type}
+---
+test_name: X-07 unacceptable response type
+stages:
+  - name: GET /artists, Accept application/xml
+    request:
+      url: "{base_url}/artists"
+      method: GET
+      headers: {Accept: application/xml}
+    response:
+      status_code: 406
+---
+test_name: X-10 compression (GEN-15)
+marks:
+  - p3
+stages:
+  - name: Accept-Encoding gzip
+    request:
+      url: "{base_url}/artists?limit=100"
+      method: GET
+      headers: {Accept-Encoding: gzip}
+    response:
+      status_code: 200
+      headers:
+        Content-Encoding: gzip
+---
+test_name: X-11 CORS, the UI's origin is allowed (SEC-02)
+marks:
+  - p3
+stages:
+  - name: preflight from http://localhost:5173
+    request:
+      url: "{base_url}/playlists"
+      method: OPTIONS
+      headers:
+        Origin: "http://localhost:5173"
+        Access-Control-Request-Method: POST
+        Access-Control-Request-Headers: "authorization,content-type,if-match"
+    response:
+      status_code: 200
+      headers:
+        Access-Control-Allow-Origin: "http://localhost:5173"
+      verify_response_with:
+        - function: runlist_tests.verify:header_contains
+          extra_kwargs: {name: Access-Control-Allow-Headers, part: if-match}
+        - function: runlist_tests.verify:header_contains
+          extra_kwargs: {name: Access-Control-Allow-Methods, part: POST}
+---
+test_name: X-11b CORS, another origin gets no Access-Control-Allow-Origin, and an error envelope
+marks:
+  - p3
+  - known_issue("F-05")
+stages:
+  - name: preflight from https://evil.example
+    request:
+      url: "{base_url}/playlists"
+      method: OPTIONS
+      headers:
+        Origin: "https://evil.example"
+        Access-Control-Request-Method: POST
+    response:
+      status_code: 403
+      verify_response_with:
+        function: runlist_tests.verify:no_header
+        extra_kwargs: {name: Access-Control-Allow-Origin}
+---
+test_name: X-12 the error envelope on every kind of error (also checked on every response by the plugin)
+stages:
+  - name: 401 no token
+    request:
+      url: "{base_url}/me"
+      method: GET
+    response:
+      status_code: 401
+      verify_response_with: &envelope
+        function: runlist_tests.verify:schema
+        extra_kwargs: {name: error}
+  - name: 422 validation
+    request:
+      url: "{base_url}/auth/login"
+      method: POST
+      json: {}
+    response:
+      status_code: 422
+      verify_response_with: *envelope
+  - name: 404 not found
+    request:
+      url: "{base_url}/artists/{missing}"
+      method: GET
+    response:
+      status_code: 404
+      verify_response_with: *envelope
+  - name: 400 wrong type
+    request:
+      url: "{base_url}/playlists/abc"
+      method: GET
+    response:
+      status_code: 400
+      verify_response_with: *envelope
+  - name: 400 malformed JSON
+    request:
+      url: "{base_url}/auth/login"
+      method: POST
+      headers: {Content-Type: application/json}
+      data: '{{"username": '
+    response:
+      status_code: 400
+      verify_response_with: *envelope

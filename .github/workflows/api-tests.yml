@@ -1,0 +1,210 @@
+# Runlist API tests (Python, pytest + Tavern) against an ephemeral dev stack: PostgreSQL
+# (db-postgresql-runlist) and the API (restapi-spring-runlist) run in Docker inside this runner, and
+# the tests call http://localhost:8081. prod (GCP) is never reached: BASE_URL is fixed to the
+# runner, and the suite refuses any other host.
+#
+# Manual only: Actions → "API tests" → Run workflow (or: gh workflow run api-tests.yml).
+# Locally: `make pipeline` runs the same steps; `make act` runs this file with nektos/act.
+name: API tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      markers:
+        description: "pytest -m expression, e.g. p1 · p1 or p2 · playlists (empty: everything)"
+        required: false
+        default: ""
+      admin:
+        description: "Also run the admin tests (they leave catalog rows in this throwaway stack)"
+        type: boolean
+        default: false
+      fail_on_known_issues:
+        description: "Also fail on the known API differences of docs/FINDINGS.md"
+        type: boolean
+        default: false
+      workers:
+        description: "Parallel pytest-xdist workers"
+        required: false
+        default: "4"
+      api_ref:
+        description: "restapi-spring-runlist branch, tag or SHA"
+        required: false
+        default: "main"
+      db_ref:
+        description: "db-postgresql-runlist branch, tag or SHA"
+        required: false
+        default: "main"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-tests-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  api-tests:
+    name: API tests (dev stack)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      STACK_DIR: ${{ github.workspace }}/stack
+      UV_FROZEN: "1"
+      FORCE_COLOR: "1"
+    steps:
+      # The dev stack of this runner. Under act (local runs) the tests run in a container and reach
+      # the developer's own dev stack through host.docker.internal. Never anything else.
+      - name: Point the tests at the dev stack
+        run: |
+          if [ -n "${ACT:-}" ]; then base=http://host.docker.internal:8081/api/v1; else base=http://localhost:8081/api/v1; fi
+          echo "BASE_URL=$base" >> "$GITHUB_ENV"
+          # act bind-mounts this folder: keep the container's virtualenv out of the developer's .venv
+          if [ -n "${ACT:-}" ]; then echo "UV_PROJECT_ENVIRONMENT=/tmp/runlist-venv" >> "$GITHUB_ENV"; fi
+          echo "Tests run against $base"
+
+      - name: Check out the tests
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check out the database
+        if: ${{ !env.ACT }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: oggmont/db-postgresql-runlist
+          ref: ${{ inputs.db_ref }}
+          path: stack/db-postgresql-runlist
+
+      - name: Check out the API
+        if: ${{ !env.ACT }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: oggmont/restapi-spring-runlist
+          ref: ${{ inputs.api_ref }}
+          path: stack/restapi-spring-runlist
+
+      # Throwaway settings for a stack that lives as long as this job: nothing here is a real
+      # secret, and none of it is prod's. The admin password is masked in the logs anyway.
+      - name: Configure the stack
+        if: ${{ !env.ACT }}
+        run: |
+          admin_password="ci-$(openssl rand -hex 16)"
+          echo "::add-mask::$admin_password"
+          cat > "$STACK_DIR/db-postgresql-runlist/.env" <<ENV
+          POSTGRES_USER=music
+          POSTGRES_PASSWORD=music
+          POSTGRES_DB=music_db
+          POSTGRES_PORT=55432
+          ADMINER_PORT=8080
+          ENV
+          cat > "$STACK_DIR/restapi-spring-runlist/.env" <<ENV
+          DB_NAME=music_db
+          DB_USER=music
+          DB_PASSWORD=music
+          SERVER_PORT=8081
+          APP_JWT_SECRET=$(openssl rand -base64 48)
+          APP_ADMIN_USERNAME=oscargm
+          APP_ADMIN_PASSWORD=$admin_password
+          ENV
+          {
+            echo "APP_ADMIN_USERNAME=oscargm"
+            echo "APP_ADMIN_PASSWORD=$admin_password"
+          } >> "$GITHUB_ENV"
+
+      - name: Set up Docker Buildx
+        if: ${{ !env.ACT }}
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Builds the API image once with a layer cache, so later runs only rebuild what changed.
+      - name: Build the API image
+        if: ${{ !env.ACT }}
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: false
+        with:
+          context: stack/restapi-spring-runlist
+          load: true
+          push: false
+          tags: api-spring-music:latest
+          cache-from: type=gha,scope=runlist-api
+          cache-to: type=gha,scope=runlist-api,mode=max
+
+      - name: Start the dev stack
+        if: ${{ !env.ACT }}
+        env:
+          DB_REPO: ${{ env.STACK_DIR }}/db-postgresql-runlist
+          API_REPO: ${{ env.STACK_DIR }}/restapi-spring-runlist
+          API_BUILD: "false"
+        run: scripts/dev-stack.sh up
+
+      - name: Set up uv and Python
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install the dependencies (uv.lock)
+        run: uv sync --frozen
+
+      - name: Framework self-tests (no API)
+        run: uv run pytest -m framework -q -p no:cacheprovider
+
+      - name: Check the dev stack answers
+        run: scripts/dev-stack.sh wait
+
+      - name: Run the API tests
+        env:
+          MARKERS: ${{ inputs.markers }}
+          WORKERS: ${{ inputs.workers }}
+          ADMIN: ${{ inputs.admin && '--admin' || '' }}
+          KNOWN_ISSUES: ${{ inputs.fail_on_known_issues && 'fail' || 'xfail' }}
+        run: |
+          selection="not framework"
+          if [ -n "$MARKERS" ]; then selection="not framework and ($MARKERS)"; fi
+          # A failing test must not stop the report: the quality gate below decides.
+          uv run pytest -m "$selection" -n "${WORKERS:-4}" $ADMIN -p no:cacheprovider \
+            --alluredir=reports/allure-results --clean-alluredir --junitxml=reports/junit.xml || true
+
+      - name: Set up Node.js (Allure 3 report)
+        if: ${{ !cancelled() }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+
+      - name: Build the Allure report
+        if: ${{ !cancelled() }}
+        run: npx --yes allure@3 generate reports/allure-results
+
+      - name: Upload the Allure report
+        # act's artifact server doesn't speak upload-artifact v7; under act the report is in reports/ already
+        if: ${{ !cancelled() && !env.ACT }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: allure-report
+          path: reports/allure-report
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Upload the raw results
+        if: ${{ !cancelled() && !env.ACT }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results
+          path: |
+            reports/allure-results
+            reports/junit.xml
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: API logs on failure
+        if: ${{ failure() && !env.ACT }}
+        run: docker logs --tail 300 music-api
+
+      # Failures (and a known difference that now passes) fail the job.
+      - name: Summary and quality gate
+        if: ${{ !cancelled() }}
+        run: python3 scripts/results-summary.py reports/junit.xml
+
+      - name: Stop the dev stack
+        if: ${{ always() && !env.ACT }}
+        run: |
+          (cd "$STACK_DIR/restapi-spring-runlist" && docker compose down -v) || true
+          (cd "$STACK_DIR/db-postgresql-runlist" && docker compose down -v) || true

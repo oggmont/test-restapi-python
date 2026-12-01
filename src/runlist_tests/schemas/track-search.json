@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/track-search.json",
+  "title": "GET /tracks?q=: song search (G-12)",
+  "allOf": [ { "$ref": "common.json#/$defs/page" } ],
+  "required": ["query"],
+  "properties": {
+    "query": { "type": "string" },
+    "items": {
+      "items": {
+        "allOf": [ { "$ref": "common.json#/$defs/track-card" } ],
+        "required": ["score"],
+        "properties": { "score": { "type": "number", "minimum": 0 } }
+      }
+    }
+  }
+}

@@ -1,0 +1,82 @@
+# T-FOL-09 GET /playlists/{id}/followers
+# Auth: – / ✓ · Covers: FOL-09 · Data: pl_public (the owner favorites it), pl_private
+---
+test_name: T-FOL-09-H1 followers of a public playlist
+marks:
+  - usefixtures: [pl_public, owner]
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/playlists/{pl_public}/followers"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: user-card-page}
+        - function: runlist_tests.verify:paged
+        - function: runlist_tests.verify:contains
+          extra_kwargs: {path: "items[].username", value: "{owner}"}
+---
+test_name: T-FOL-09-N2 private playlist
+marks:
+  - usefixtures: [pl_private, stranger]
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/playlists/{pl_private}/followers"
+      method: GET
+    response:
+      status_code: 404
+  - name: as stranger
+    request:
+      url: "{base_url}/playlists/{pl_private}/followers"
+      method: GET
+      headers: {Authorization: "Bearer {stranger.token}"}
+    response:
+      status_code: 404
+---
+test_name: T-FOL-09-N1 unknown playlist
+stages:
+  - name: missing ID
+    request:
+      url: "{base_url}/playlists/{missing_id}/followers"
+      method: GET
+    response:
+      status_code: 404
+---
+test_name: T-FOL-09-I1 wrong type
+stages:
+  - name: /playlists/abc/followers
+    request:
+      url: "{base_url}/playlists/abc/followers"
+      method: GET
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-FOL-09-I2 paging out of range
+marks:
+  - usefixtures: [pl_public]
+stages:
+  - name: limit=101
+    request:
+      url: "{base_url}/playlists/{pl_public}/followers?limit=101"
+      method: GET
+    response:
+      status_code: 422
+---
+test_name: T-FOL-09-E1 no followers
+marks:
+  - usefixtures: [pl_private, owner]
+stages:
+  - name: as owner, pl_private
+    request:
+      url: "{base_url}/playlists/{pl_private}/followers"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:empty_page

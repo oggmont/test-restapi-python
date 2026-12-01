@@ -1,0 +1,71 @@
+# T-REF-01 GET /reference/{name}
+# Auth: – · Covers: REF-01 to REF-03
+---
+test_name: T-REF-01-H1 every list
+marks:
+  - parametrize:
+      key: name
+      vals:
+        - countries
+        - artist-types
+        - album-types
+        - artist-roles
+        - credit-roles
+        - playlist-visibilities
+        - playlist-roles
+stages:
+  - name: GET /reference/{name}
+    request:
+      url: "{base_url}/reference/{name}"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: reference-list}
+        - function: runlist_tests.verify:non_empty
+        - function: runlist_tests.verify:every_has
+          extra_kwargs: {path: "@", keys: [code, description]}
+        - function: runlist_tests.verify:header_contains
+          extra_kwargs: {name: Cache-Control, part: max-age}
+---
+test_name: T-REF-01-H2 known values
+stages:
+  - name: playlist-visibilities
+    request:
+      url: "{base_url}/reference/playlist-visibilities"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:contains_all
+        extra_kwargs: {path: "[].code", values: [public, unlisted, private]}
+  - name: playlist-roles
+    request:
+      url: "{base_url}/reference/playlist-roles"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:contains_all
+        extra_kwargs: {path: "[].code", values: [editor, viewer]}
+---
+test_name: T-REF-01-N1 unknown list
+stages:
+  - name: /reference/missing
+    request:
+      url: "{base_url}/reference/{missing}"
+      method: GET
+    response:
+      status_code: 404
+      json:
+        error: {code: not_found}
+---
+test_name: T-REF-01-I1 wrong case
+stages:
+  - name: /reference/COUNTRIES
+    request:
+      url: "{base_url}/reference/COUNTRIES"
+      method: GET
+    response:
+      status_code: 404

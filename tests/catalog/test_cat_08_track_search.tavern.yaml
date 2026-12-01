@@ -1,0 +1,138 @@
+# T-CAT-08 GET /tracks?q= (song search)
+# Auth: – · Covers: G-12, DB-08
+---
+test_name: T-CAT-08-H1 search by artist name
+stages:
+  - name: q=daft punk
+    request:
+      url: "{base_url}/tracks?q=daft punk"
+      method: GET
+    response:
+      status_code: 200
+      json:
+        query: daft punk
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: track-search}
+        - function: runlist_tests.verify:paged
+        - function: runlist_tests.verify:non_empty
+          extra_kwargs: {path: items}
+        - function: runlist_tests.verify:every_has
+          extra_kwargs: {path: items, keys: [track_id, name, duration_ms, duration, artists, album, score]}
+        - function: runlist_tests.verify:contains
+          extra_kwargs: {path: "items[].artists[]", value: Daft Punk}
+---
+test_name: T-CAT-08-H2 search by album title
+marks:
+  - usefixtures: [catalog]
+stages:
+  - name: q=abbey road
+    request:
+      url: "{base_url}/tracks?q=abbey road&limit=100"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:contains
+        extra_kwargs: {path: "items[].track_id", value: "{catalog.t1}"}
+---
+test_name: T-CAT-08-H3 accent-insensitive
+stages:
+  - name: q=jose jose
+    request:
+      url: "{base_url}/tracks?q=jose jose"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:contains
+        extra_kwargs: {path: "items[].artists[]", value: José José}
+---
+test_name: T-CAT-08-H4 paging
+stages:
+  - name: q=the, limit=2, offset=2
+    request:
+      url: "{base_url}/tracks?q=the&limit=2&offset=2"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:count
+          extra_kwargs: {path: items, expected: 2}
+        - function: runlist_tests.verify:paged
+          extra_kwargs: {limit: 2, offset: 2}
+---
+test_name: T-CAT-08-H5 is_liked with a token
+marks:
+  - usefixtures: [fresh, catalog]
+stages:
+  - name: fresh likes {catalog.t1}
+    request:
+      url: "{base_url}/me/tracks/{catalog.t1}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 204
+  - name: q=come together
+    request:
+      url: "{base_url}/tracks?q=come together&limit=100"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:item_has
+        extra_kwargs: {where: {track_id: "{catalog.t1}"}, has: {is_liked: true}}
+---
+test_name: T-CAT-08-H6 no match
+stages:
+  - name: q=zzqqxx{run}
+    request:
+      url: "{base_url}/tracks?q=zzqqxx{run}"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:empty_page
+---
+test_name: T-CAT-08-E1 one character
+stages:
+  - name: q=a
+    request:
+      url: "{base_url}/tracks?q=a"
+      method: GET
+    response:
+      status_code: 422
+      json:
+        error: {code: query_too_short}
+---
+test_name: T-CAT-08-E2 empty or blank
+marks:
+  - parametrize:
+      key: q
+      vals: ["", "%20%20"]
+stages:
+  - name: q={q}
+    request:
+      url: "{base_url}/tracks?q={q}"
+      method: GET
+    response:
+      status_code: 422
+---
+test_name: T-CAT-08-I1 too long
+stages:
+  - name: q 101 characters
+    request:
+      url: "{base_url}/tracks?q={text.x101}"
+      method: GET
+    response:
+      status_code: 422
+---
+test_name: T-CAT-08-I2 paging out of range
+stages:
+  - name: q=daft, limit=0
+    request:
+      url: "{base_url}/tracks?q=daft&limit=0"
+      method: GET
+    response:
+      status_code: 422

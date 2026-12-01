@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/playlist-detail.json",
+  "title": "GET /playlists/{id} and the answers of create, edit and copy (PL-07)",
+  "type": "object",
+  "required": ["playlist_id", "name", "visibility", "owner", "is_collaborative", "collaborator_count", "track_count",
+               "duration_ms", "follower_count", "version", "created_at", "updated_at"],
+  "properties": {
+    "playlist_id": { "$ref": "common.json#/$defs/id" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "description": { "$ref": "common.json#/$defs/nullable-string" },
+    "visibility": { "$ref": "common.json#/$defs/visibility" },
+    "share_token": { "$ref": "common.json#/$defs/uuid" },
+    "cover_url": { "$ref": "common.json#/$defs/url" },
+    "owner": { "$ref": "common.json#/$defs/user-ref" },
+    "is_collaborative": { "type": "boolean" },
+    "collaborator_count": { "$ref": "common.json#/$defs/count" },
+    "track_count": { "$ref": "common.json#/$defs/count" },
+    "duration_ms": { "$ref": "common.json#/$defs/count" },
+    "follower_count": { "$ref": "common.json#/$defs/count" },
+    "version": { "$ref": "common.json#/$defs/id" },
+    "my_access": {
+      "type": "object",
+      "required": ["can_view", "can_edit", "is_following"],
+      "properties": {
+        "can_view": { "type": "boolean" },
+        "can_edit": { "type": "boolean" },
+        "is_following": { "type": "boolean" }
+      }
+    },
+    "created_at": { "$ref": "common.json#/$defs/timestamp" },
+    "updated_at": { "$ref": "common.json#/$defs/timestamp" }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/search-results.json",
+  "title": "GET /search?q=",
+  "type": "object",
+  "required": ["query", "items"],
+  "properties": {
+    "query": { "type": "string" },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind", "id", "name", "score"],
+        "properties": {
+          "kind": { "enum": ["artist", "album", "song", "track", "person", "playlist", "user"] },
+          "id": { "$ref": "common.json#/$defs/id" },
+          "name": { "type": "string" },
+          "slug": { "type": ["string", "null"] },
+          "context": { "$ref": "common.json#/$defs/nullable-string" },
+          "score": { "type": "number", "minimum": 0 }
+        }
+      }
+    }
+  }
+}

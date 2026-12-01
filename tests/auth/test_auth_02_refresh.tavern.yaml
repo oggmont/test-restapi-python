@@ -1,0 +1,177 @@
+# T-AUTH-02 POST /auth/refresh
+# Auth: – · Covers: AUTH-07, AUTH-15, AUTH-16 · Data: fresh, logged in
+---
+test_name: T-AUTH-02-H1 exchange a refresh token
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: refresh
+    request:
+      url: "{base_url}/auth/refresh"
+      method: POST
+      json: {refresh_token: "{fresh.refresh}"}
+    response:
+      status_code: 200
+      headers:
+        Cache-Control: no-store
+      json:
+        token_type: Bearer
+        expires_in: 900
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: token-pair}
+        - function: runlist_tests.verify:differs
+          extra_kwargs: {path: refresh_token, other: "{fresh.refresh}"}
+---
+test_name: T-AUTH-02-H2 the new access token works
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: refresh
+    request:
+      url: "{base_url}/auth/refresh"
+      method: POST
+      json: {refresh_token: "{fresh.refresh}"}
+    response:
+      status_code: 200
+      save:
+        json: {access: access_token}
+  - name: GET /me with it
+    request:
+      url: "{base_url}/me"
+      method: GET
+      headers: {Authorization: "Bearer {access}"}
+    response:
+      status_code: 200
+      json:
+        username: "{fresh}"
+---
+test_name: T-AUTH-02-I1 reuse of a used token revokes the family
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: refresh once
+    request:
+      url: "{base_url}/auth/refresh"
+      method: POST
+      json: {refresh_token: "{fresh.refresh}"}
+    response:
+      status_code: 200
+      save:
+        json: {rotated: refresh_token}
+  - name: the old token again
+    request:
+      url: "{base_url}/auth/refresh"
+      method: POST
+      json: {refresh_token: "{fresh.refresh}"}
+    response:
+      status_code: 401
+      json:
+        error: {code: invalid_grant}
+  - name: the new token is revoked too (AUTH-15)
+    request:
+      url: "{base_url}/auth/refresh"
+      method: POST
+      json: {refresh_token: "{rotated}"}
+    response:
+      status_code: 401
+      json:
+        error: {code: invalid_grant}
+---
+test_name: T-AUTH-02-I2 unknown token
+stages:
+  - name: refresh with abc
+    request:
+      url: "{base_url}/auth/refresh"
+      method: POST
+      json: {refresh_token: abc}
+    response:
+      status_code: 401
+      json:
+        error: {code: invalid_grant}
+---
+test_name: T-AUTH-02-I3 an access token instead of a refresh token
+marks:
+  - usefixtures: [fresh]
+  - known_issue("F-02")
+stages:
+  - name: refresh with the access token
+    request:
+      url: "{base_url}/auth/refresh"
+      method: POST
+      json: {refresh_token: "{fresh.token}"}
+    response:
+      status_code: 401
+      json:
+        error: {code: invalid_grant}
+---
+test_name: T-AUTH-02-I4 token after logout
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: log out
+    request:
+      url: "{base_url}/auth/logout"
+      method: POST
+      json: {refresh_token: "{fresh.refresh}"}
+    response:
+      status_code: 204
+  - name: refresh with the same token
+    request:
+      url: "{base_url}/auth/refresh"
+      method: POST
+      json: {refresh_token: "{fresh.refresh}"}
+    response:
+      status_code: 401
+      json:
+        error: {code: invalid_grant}
+---
+test_name: T-AUTH-02-I5 malformed JSON
+stages:
+  - name: malformed body
+    request:
+      url: "{base_url}/auth/refresh"
+      method: POST
+      headers: {Content-Type: application/json}
+      data: '{{"refresh_token": '
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-AUTH-02-E1 empty object
+stages:
+  - name: empty object
+    request:
+      url: "{base_url}/auth/refresh"
+      method: POST
+      json: {}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {code: validation_failed, fields: [refresh_token]}
+---
+test_name: T-AUTH-02-E2 blank token
+stages:
+  - name: refresh_token ""
+    request:
+      url: "{base_url}/auth/refresh"
+      method: POST
+      json: {refresh_token: ""}
+    response:
+      status_code: 422
+      json:
+        error: {code: validation_failed}
+---
+test_name: T-AUTH-02-E3 no body
+stages:
+  - name: no body
+    request:
+      url: "{base_url}/auth/refresh"
+      method: POST
+      headers: {Content-Type: application/json}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}

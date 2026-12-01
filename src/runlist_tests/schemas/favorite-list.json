@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/favorite-list.json",
+  "title": "GET /users/{username}/favorites: at most 5, not paged (G-02)",
+  "type": "object",
+  "required": ["items"],
+  "properties": {
+    "items": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+        "allOf": [ { "$ref": "common.json#/$defs/playlist-summary" } ],
+        "required": ["favorited_at"],
+        "properties": {
+          "visibility": { "const": "public" },
+          "favorited_at": { "$ref": "common.json#/$defs/timestamp" }
+        }
+      }
+    }
+  }
+}

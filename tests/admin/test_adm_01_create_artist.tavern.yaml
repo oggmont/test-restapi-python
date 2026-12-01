@@ -1,0 +1,198 @@
+# T-ADM-01 POST /admin/artists
+# Auth: curator · Covers: ADM-01, ADM-03, ADM-10, ADM-14 · Tag `admin`: opt-in (--admin). Needs the
+# admin credentials, and leaves catalog rows (named with the run ID) until `make stack-reset`.
+---
+test_name: T-ADM-01-H1 create an artist, slug generated
+marks:
+  - admin
+  - usefixtures: [admin]
+stages:
+  - name: create
+    request:
+      url: "{base_url}/admin/artists"
+      method: POST
+      headers: {Authorization: "Bearer {admin.token}"}
+      json: {name: "Test Artist {run}", artist_type: group, country_code: MX}
+    response:
+      status_code: 201
+      json:
+        slug: "test-artist-{run}"
+      verify_response_with:
+        function: runlist_tests.verify:header_endswith
+        extra_kwargs: {name: Location, suffix: "/api/v1/artists/test-artist-{run}"}
+  - name: GET the location
+    request:
+      url: "{base_url}/artists/test-artist-{run}"
+      method: GET
+    response:
+      status_code: 200
+      json:
+        name: "Test Artist {run}"
+---
+test_name: T-ADM-01-H2 a curator can write the catalog
+marks:
+  - admin
+  - p3
+  - usefixtures: [curator]
+stages:
+  - name: as a curator
+    request:
+      url: "{base_url}/admin/artists"
+      method: POST
+      headers: {Authorization: "Bearer {curator.token}"}
+      json: {name: "Curator Artist {run}", artist_type: solo}
+    response:
+      status_code: 201
+---
+test_name: T-ADM-01-C1 slug taken
+marks:
+  - admin
+  - usefixtures: [admin]
+stages:
+  - name: slug the-beatles
+    request:
+      url: "{base_url}/admin/artists"
+      method: POST
+      headers: {Authorization: "Bearer {admin.token}"}
+      json: {name: "Copycat {run}", artist_type: group, slug: the-beatles}
+    response:
+      status_code: 409
+      json:
+        error: {code: slug_taken}
+---
+test_name: T-ADM-01-I1 unknown type or country
+marks:
+  - admin
+  - usefixtures: [admin]
+stages:
+  - name: artist_type bogus
+    request:
+      url: "{base_url}/admin/artists"
+      method: POST
+      headers: {Authorization: "Bearer {admin.token}"}
+      json: {name: "Bogus {run}", artist_type: bogus}
+    response:
+      status_code: 422
+  - name: country_code ZZ
+    request:
+      url: "{base_url}/admin/artists"
+      method: POST
+      headers: {Authorization: "Bearer {admin.token}"}
+      json: {name: "Nowhere {run}", artist_type: group, country_code: ZZ}
+    response:
+      status_code: 422
+---
+test_name: T-ADM-01-I2 disbanded before formed
+marks:
+  - admin
+  - usefixtures: [admin]
+stages:
+  - name: formed 2000, disbanded 1990
+    request:
+      url: "{base_url}/admin/artists"
+      method: POST
+      headers: {Authorization: "Bearer {admin.token}"}
+      json: {name: "Backwards {run}", artist_type: group, formed_year: 2000, disbanded_year: 1990}
+    response:
+      status_code: 422
+---
+test_name: T-ADM-01-I3 bad slug, bad URL
+marks:
+  - admin
+  - usefixtures: [admin]
+stages:
+  - name: slug Not A Slug
+    request:
+      url: "{base_url}/admin/artists"
+      method: POST
+      headers: {Authorization: "Bearer {admin.token}"}
+      json: {name: "Slug {run}", artist_type: group, slug: Not A Slug}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {fields: [slug]}
+  - name: image_url ftp://x
+    request:
+      url: "{base_url}/admin/artists"
+      method: POST
+      headers: {Authorization: "Bearer {admin.token}"}
+      json: {name: "Image {run}", artist_type: group, image_url: "ftp://x"}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {fields: [image_url]}
+---
+test_name: T-ADM-01-E1 empty object, blank name
+marks:
+  - admin
+  - usefixtures: [admin]
+stages:
+  - name: empty object
+    request:
+      url: "{base_url}/admin/artists"
+      method: POST
+      headers: {Authorization: "Bearer {admin.token}"}
+      json: {}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {fields: [name]}
+  - name: name ""
+    request:
+      url: "{base_url}/admin/artists"
+      method: POST
+      headers: {Authorization: "Bearer {admin.token}"}
+      json: {name: "", artist_type: group}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {fields: [name]}
+---
+test_name: T-ADM-01-E2 no body
+marks:
+  - admin
+  - usefixtures: [admin]
+stages:
+  - name: no body
+    request:
+      url: "{base_url}/admin/artists"
+      method: POST
+      headers: {Authorization: "Bearer {admin.token}", Content-Type: application/json}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-ADM-01-F1 listener
+marks:
+  - admin
+  - usefixtures: [stranger]
+stages:
+  - name: as stranger
+    request:
+      url: "{base_url}/admin/artists"
+      method: POST
+      headers: {Authorization: "Bearer {stranger.token}"}
+      json: {name: "Listener {run}", artist_type: group}
+    response:
+      status_code: 403
+      json:
+        error: {code: forbidden}
+---
+test_name: T-ADM-01-U1 no token
+marks:
+  - admin
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/admin/artists"
+      method: POST
+      json: {name: x, artist_type: group}
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}

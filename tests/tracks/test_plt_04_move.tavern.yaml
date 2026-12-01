@@ -1,0 +1,284 @@
+# T-PLT-04 POST /playlists/{id}/tracks/move (reorder)
+# Auth: owner, editor · Covers: PLT-09, PLT-12, PLT-14 · Data: pl_fresh5 with {t1}…{t5}
+---
+test_name: T-PLT-04-H1 move up
+marks:
+  - usefixtures: [pl_fresh5, owner, catalog]
+stages:
+  - name: the current ETag
+    request:
+      url: "{base_url}/playlists/{pl_fresh5}"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      save:
+        headers: {before: ETag}
+  - name: from 5 to 2
+    request:
+      url: "{base_url}/playlists/{pl_fresh5}/tracks/move"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{before}"}
+      json: {from: 5, to: 2}
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: track-moved}
+        - function: runlist_tests.verify:etag_changed
+          extra_kwargs: {previous: "{before}"}
+  - name: the order
+    request:
+      url: "{base_url}/playlists/{pl_fresh5}/tracks"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:track_order
+        extra_kwargs: {expected: ["{catalog.t1}", "{catalog.t5}", "{catalog.t2}", "{catalog.t3}", "{catalog.t4}"]}
+---
+test_name: T-PLT-04-H2 move down
+marks:
+  - usefixtures: [pl_fresh5, owner, catalog]
+stages:
+  - name: from 1 to 3
+    request:
+      url: "{base_url}/playlists/{pl_fresh5}/tracks/move"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_fresh5.etag}"}
+      json: {from: 1, to: 3}
+    response:
+      status_code: 200
+  - name: the order
+    request:
+      url: "{base_url}/playlists/{pl_fresh5}/tracks"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:track_order
+        extra_kwargs: {expected: ["{catalog.t2}", "{catalog.t3}", "{catalog.t1}", "{catalog.t4}", "{catalog.t5}"]}
+---
+test_name: T-PLT-04-H3 the editor moves
+marks:
+  - usefixtures: [pl_fresh5, editor]
+stages:
+  - name: as editor
+    request:
+      url: "{base_url}/playlists/{pl_fresh5}/tracks/move"
+      method: POST
+      headers: {Authorization: "Bearer {editor.token}", If-Match: "{pl_fresh5.etag}"}
+      json: {from: 2, to: 4}
+    response:
+      status_code: 200
+---
+test_name: T-PLT-04-H4 same position
+marks:
+  - usefixtures: [pl_fresh5, owner, catalog]
+stages:
+  - name: from 2 to 2
+    request:
+      url: "{base_url}/playlists/{pl_fresh5}/tracks/move"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_fresh5.etag}"}
+      json: {from: 2, to: 2}
+    response:
+      status_code: 200
+  - name: the order is unchanged
+    request:
+      url: "{base_url}/playlists/{pl_fresh5}/tracks"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:track_order
+        extra_kwargs: {expected: ["{catalog.t1}", "{catalog.t2}", "{catalog.t3}", "{catalog.t4}", "{catalog.t5}"]}
+---
+test_name: T-PLT-04-P2 no If-Match
+marks:
+  - usefixtures: [pl_fresh5, owner]
+stages:
+  - name: without If-Match
+    request:
+      url: "{base_url}/playlists/{pl_fresh5}/tracks/move"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {from: 1, to: 2}
+    response:
+      status_code: 428
+      json:
+        error: {code: precondition_required}
+---
+test_name: T-PLT-04-P1 stale version
+marks:
+  - usefixtures: [pl_fresh5, owner]
+stages:
+  - name: If-Match stale
+    request:
+      url: "{base_url}/playlists/{pl_fresh5}/tracks/move"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{stale}"}
+      json: {from: 1, to: 2}
+    response:
+      status_code: 412
+      json:
+        error: {code: precondition_failed}
+---
+test_name: T-PLT-04-F1 a viewer can't move
+marks:
+  - usefixtures: [pl_fresh5, viewer]
+stages:
+  - name: as viewer
+    request:
+      url: "{base_url}/playlists/{pl_fresh5}/tracks/move"
+      method: POST
+      headers: {Authorization: "Bearer {viewer.token}", If-Match: "{pl_fresh5.etag}"}
+      json: {from: 1, to: 2}
+    response:
+      status_code: 403
+      json:
+        error: {code: forbidden}
+---
+test_name: T-PLT-04-N2 stranger, private
+marks:
+  - usefixtures: [pl_fresh5, stranger]
+stages:
+  - name: as stranger
+    request:
+      url: "{base_url}/playlists/{pl_fresh5}/tracks/move"
+      method: POST
+      headers: {Authorization: "Bearer {stranger.token}", If-Match: "{pl_fresh5.etag}"}
+      json: {from: 1, to: 2}
+    response:
+      status_code: 404
+---
+test_name: T-PLT-04-N1 unknown playlist
+marks:
+  - usefixtures: [owner]
+stages:
+  - name: missing ID
+    request:
+      url: "{base_url}/playlists/{missing_id}/tracks/move"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: '"1"'}
+      json: {from: 1, to: 2}
+    response:
+      status_code: 404
+---
+test_name: T-PLT-04-I1 no entry at from
+marks:
+  - usefixtures: [pl_fresh5, owner]
+stages:
+  - name: from 9
+    request:
+      url: "{base_url}/playlists/{pl_fresh5}/tracks/move"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_fresh5.etag}"}
+      json: {from: 9, to: 1}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {code: invalid_position, fields: [from]}
+---
+test_name: T-PLT-04-I2 to out of range
+marks:
+  - usefixtures: [pl_fresh5, owner]
+stages:
+  - name: to 9
+    request:
+      url: "{base_url}/playlists/{pl_fresh5}/tracks/move"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_fresh5.etag}"}
+      json: {from: 1, to: 9}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {code: invalid_position, fields: [to]}
+---
+test_name: T-PLT-04-I3 not positive
+marks:
+  - usefixtures: [pl_fresh5, owner]
+stages:
+  - name: from 0
+    request:
+      url: "{base_url}/playlists/{pl_fresh5}/tracks/move"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_fresh5.etag}"}
+      json: {from: 0, to: 1}
+    response:
+      status_code: 422
+---
+test_name: T-PLT-04-I4 wrong type, malformed
+marks:
+  - usefixtures: [pl_fresh5, owner]
+stages:
+  - name: from "x"
+    request:
+      url: "{base_url}/playlists/{pl_fresh5}/tracks/move"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_fresh5.etag}"}
+      json: {from: x, to: 1}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+  - name: malformed body
+    request:
+      url: "{base_url}/playlists/{pl_fresh5}/tracks/move"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_fresh5.etag}", Content-Type: application/json}
+      data: '{{"from": '
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-PLT-04-E1 empty object
+marks:
+  - usefixtures: [pl_fresh5, owner]
+stages:
+  - name: empty object
+    request:
+      url: "{base_url}/playlists/{pl_fresh5}/tracks/move"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_fresh5.etag}"}
+      json: {}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {fields: [from, to]}
+---
+test_name: T-PLT-04-E2 no body
+marks:
+  - usefixtures: [pl_fresh5, owner]
+stages:
+  - name: no body
+    request:
+      url: "{base_url}/playlists/{pl_fresh5}/tracks/move"
+      method: POST
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_fresh5.etag}", Content-Type: application/json}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-PLT-04-U1 no token
+marks:
+  - usefixtures: [pl_public]
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/playlists/{pl_public}/tracks/move"
+      method: POST
+      headers: {If-Match: '"1"'}
+      json: {from: 1, to: 2}
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}

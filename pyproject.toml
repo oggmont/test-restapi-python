@@ -1,0 +1,84 @@
+[project]
+name = "runlist-api-tests"
+version = "0.1.0"
+description = "Automated tests of the Runlist REST API: pytest + Tavern, JSON Schema, dev stack only"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "allure-pytest>=2.16.2",
+    "filelock>=4.3.2",
+    "jsonschema>=4.26.0",
+    "pytest>=9.2.0",
+    "pytest-xdist>=3.8.0",
+    "python-dotenv>=1.2.4",
+    "referencing>=0.37.0",
+    "requests>=2.34.2",
+    "tavern>=3.7.2",
+]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.6",
+    "yamllint>=1.38.0",
+]
+
+# ---------------------------------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+minversion = "9.0"
+testpaths = ["tests"]
+pythonpath = ["src"]
+# The suite's plugin: settings + dev-only guard, fixtures, tags from case IDs, contract checks.
+addopts = [
+    "-p", "runlist_tests.plugin",
+    "--strict-markers",
+    "--strict-config",
+    "-ra",
+    "--tb=short",
+]
+xfail_strict = true
+junit_family = "xunit2"
+log_level = "INFO"
+# Tavern: partial matching of JSON bodies and headers (assert what the case names, ignore the rest).
+tavern-strict = ["json:off", "headers:off"]
+tavern-file-path-regex = '^test_.*\.tavern\.ya?ml$'
+filterwarnings = ["ignore::DeprecationWarning:stevedore.*", "ignore::DeprecationWarning:tavern.*"]
+markers = [
+    # category: derived from the case letter (API-Test-Design.md §7)
+    "happy: H cases",
+    "unauth: U cases",
+    "invalid: I cases",
+    "empty: E cases",
+    "notfound: N cases",
+    "forbidden: F cases",
+    "precondition: P cases",
+    "conflict: C cases",
+    "limit: L cases",
+    # priority: p1 = every H1, p3 = L cases and the cases marked (P3), p2 = the rest
+    "p1: smoke: each endpoint's H1",
+    "p2: every other case",
+    "p3: limits, slow cases, special setup",
+    # area: derived from the folder
+    "auth", "account", "users", "playlists", "tracks", "collaborators", "library",
+    "follows", "catalog", "search", "reference", "cross",
+    "admin: needs the admin credentials and leaves catalog rows (opt-in: --admin)",
+    "framework: the suite's own self-tests; no API needed",
+    "serial: compares a shared counter; takes a cross-process lock",
+    "case(id): the design case a plain pytest test implements (YAML tests carry it in test_name)",
+    "known_issue(finding): the API differs from the design (docs/FINDINGS.md); runs as strict xfail",
+    "allure_label: Allure label (added by the plugin)",
+    "allure_link: Allure link (added by the plugin)",
+]
+
+# ------------------------------------------------------------------------------------------ ruff
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+src = ["src", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "PT", "ANN001", "BLE"]
+ignore = ["RUF001", "RUF002", "RUF003"]  # en dashes, accents and × are intentional in docs
+
+[tool.ruff.lint.per-file-ignores]
+# verification helpers: one assert per condition pair, each with its own message
+"src/runlist_tests/verify.py" = ["PT018"]

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/saved-album-page.json",
+  "title": "GET /me/albums",
+  "allOf": [ { "$ref": "common.json#/$defs/page" } ],
+  "properties": {
+    "items": {
+      "items": {
+        "type": "object",
+        "required": ["saved_at", "album"],
+        "properties": {
+          "saved_at": { "$ref": "common.json#/$defs/timestamp" },
+          "album": { "$ref": "common.json#/$defs/album-card" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,61 @@
+# T-CAT-05 GET /artists/{slug}/albums/{album_slug}
+# Auth: – · Covers: CAT-06, CAT-07
+---
+test_name: T-CAT-05-H1 album by URL
+marks:
+  - usefixtures: [catalog]
+stages:
+  - name: anon, {catalog.band}/{catalog.album_slug}
+    request:
+      url: "{base_url}/artists/{catalog.band}/albums/{catalog.album_slug}"
+      method: GET
+    response:
+      status_code: 200
+      json:
+        album_id: !int "{catalog.album_id}"
+        title: Abbey Road
+        release_date: "1969-09-26"
+        album_type: studio
+        label: {name: Apple}
+        artist: {slug: the-beatles}
+        track_count: !anyint
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: album-detail}
+        - function: runlist_tests.verify:non_empty
+          extra_kwargs: {path: artists}
+        - function: runlist_tests.verify:non_empty
+          extra_kwargs: {path: genres}
+---
+test_name: T-CAT-05-N1 unknown album slug
+marks:
+  - usefixtures: [catalog]
+stages:
+  - name: "{catalog.band}/missing"
+    request:
+      url: "{base_url}/artists/{catalog.band}/albums/{missing}"
+      method: GET
+    response:
+      status_code: 404
+---
+test_name: T-CAT-05-N1b album of another artist
+marks:
+  - usefixtures: [catalog]
+stages:
+  - name: "{catalog.band2}/{catalog.album_slug}"
+    request:
+      url: "{base_url}/artists/{catalog.band2}/albums/{catalog.album_slug}"
+      method: GET
+    response:
+      status_code: 404
+---
+test_name: T-CAT-05-N1c unknown artist
+marks:
+  - usefixtures: [catalog]
+stages:
+  - name: missing/{catalog.album_slug}
+    request:
+      url: "{base_url}/artists/{missing}/albums/{catalog.album_slug}"
+      method: GET
+    response:
+      status_code: 404

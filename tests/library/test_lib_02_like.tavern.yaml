@@ -1,0 +1,94 @@
+# T-LIB-02 PUT /me/tracks/{track_id} (like)
+# Auth: ✓ · Covers: LIB-01, LIB-02 · Data: fresh
+---
+test_name: T-LIB-02-H1 like
+marks:
+  - usefixtures: [fresh, catalog]
+stages:
+  - name: like {catalog.t1}
+    request:
+      url: "{base_url}/me/tracks/{catalog.t1}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 204
+  - name: contains says true
+    request:
+      url: "{base_url}/me/tracks/contains?ids={catalog.t1}"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:value
+        extra_kwargs: {path: '"{catalog.t1}"', expected: true}
+---
+test_name: T-LIB-02-H2 idempotent
+marks:
+  - usefixtures: [fresh, catalog]
+stages:
+  - name: like
+    request:
+      url: "{base_url}/me/tracks/{catalog.t1}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 204
+  - name: like again
+    request:
+      url: "{base_url}/me/tracks/{catalog.t1}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 204
+  - name: listed once
+    request:
+      url: "{base_url}/me/tracks"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:equals
+        extra_kwargs: {path: "items[].track.track_id", expected: ["{catalog.t1}"]}
+---
+test_name: T-LIB-02-N1 unknown track
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: missing ID
+    request:
+      url: "{base_url}/me/tracks/{missing_id}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 404
+      json:
+        error: {code: not_found}
+---
+test_name: T-LIB-02-I1 wrong type
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: /me/tracks/abc
+    request:
+      url: "{base_url}/me/tracks/abc"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-LIB-02-U1 no token
+marks:
+  - usefixtures: [catalog]
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/me/tracks/{catalog.t1}"
+      method: PUT
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}

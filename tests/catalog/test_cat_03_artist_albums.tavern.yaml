@@ -1,0 +1,58 @@
+# T-CAT-03 GET /artists/{slug}/albums
+# Auth: – · Covers: CAT-03
+---
+test_name: T-CAT-03-H1 discography, by release date
+marks:
+  - usefixtures: [catalog]
+stages:
+  - name: anon, {catalog.band}
+    request:
+      url: "{base_url}/artists/{catalog.band}/albums?limit=100"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: artist-album-page}
+        - function: runlist_tests.verify:item_has
+          extra_kwargs: {where: {slug: "{catalog.album_slug}"}, has: {role: main}}
+        - function: runlist_tests.verify:sorted_by
+          extra_kwargs: {path: "items[].release_date", text: false}
+---
+test_name: T-CAT-03-H2 filter by type
+marks:
+  - usefixtures: [catalog]
+stages:
+  - name: type=studio
+    request:
+      url: "{base_url}/artists/{catalog.band}/albums?type=studio&limit=100"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:every
+        extra_kwargs: {path: items, key: album_type, value: studio}
+---
+test_name: T-CAT-03-N1 unknown artist
+stages:
+  - name: missing slug
+    request:
+      url: "{base_url}/artists/{missing}/albums"
+      method: GET
+    response:
+      status_code: 404
+      json:
+        error: {code: not_found}
+---
+test_name: T-CAT-03-I1 unknown type (Q-T-05, the answer is recorded)
+marks:
+  - usefixtures: [catalog]
+stages:
+  - name: type=bogus
+    request:
+      url: "{base_url}/artists/{catalog.band}/albums?type=bogus"
+      method: GET
+    response:
+      status_code: [200, 422]
+      verify_response_with:
+        function: runlist_tests.verify:unknown_filter

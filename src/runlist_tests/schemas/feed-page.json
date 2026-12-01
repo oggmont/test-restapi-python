@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/feed-page.json",
+  "title": "GET /me/feed",
+  "allOf": [ { "$ref": "common.json#/$defs/page" } ],
+  "properties": {
+    "items": {
+      "items": {
+        "type": "object",
+        "required": ["playlist", "position", "added_at", "added_by", "track"],
+        "properties": {
+          "playlist": {
+            "type": "object",
+            "required": ["playlist_id", "name"],
+            "properties": { "playlist_id": { "$ref": "common.json#/$defs/id" }, "name": { "type": "string" } }
+          },
+          "position": { "$ref": "common.json#/$defs/id" },
+          "added_at": { "$ref": "common.json#/$defs/timestamp" },
+          "added_by": { "$ref": "common.json#/$defs/nullable-user-ref" },
+          "track": { "$ref": "common.json#/$defs/track-card" }
+        }
+      }
+    }
+  }
+}

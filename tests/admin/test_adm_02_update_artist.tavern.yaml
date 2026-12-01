@@ -1,0 +1,140 @@
+# T-ADM-02 PATCH /admin/artists/{id}
+# Auth: curator · Covers: ADM-04 · Data: admin_artist (a new "Test Artist {run} <n>")
+---
+test_name: T-ADM-02-H1 rename keeps the slug
+marks:
+  - admin
+  - usefixtures: [admin, admin_artist]
+stages:
+  - name: rename
+    request:
+      url: "{base_url}/admin/artists/{admin_artist}"
+      method: PATCH
+      headers: {Authorization: "Bearer {admin.token}"}
+      json: {name: "Renamed {run} {admin_artist.id}"}
+    response:
+      status_code: 200
+      json:
+        name: "Renamed {run} {admin_artist.id}"
+        slug: "{admin_artist.slug}"
+---
+test_name: T-ADM-02-H2 slug null regenerates it from the name
+marks:
+  - admin
+  - usefixtures: [admin, admin_artist]
+stages:
+  - name: rename
+    request:
+      url: "{base_url}/admin/artists/{admin_artist}"
+      method: PATCH
+      headers: {Authorization: "Bearer {admin.token}"}
+      json: {name: "Renamed {run} {admin_artist.id}"}
+    response:
+      status_code: 200
+  - name: slug null
+    request:
+      url: "{base_url}/admin/artists/{admin_artist}"
+      method: PATCH
+      headers: {Authorization: "Bearer {admin.token}"}
+      json: {slug: null}
+    response:
+      status_code: 200
+      json:
+        slug: "renamed-{run}-{admin_artist.id}"
+---
+test_name: T-ADM-02-N1 unknown artist
+marks:
+  - admin
+  - usefixtures: [admin]
+stages:
+  - name: missing ID
+    request:
+      url: "{base_url}/admin/artists/{missing_id}"
+      method: PATCH
+      headers: {Authorization: "Bearer {admin.token}"}
+      json: {name: x}
+    response:
+      status_code: 404
+---
+test_name: T-ADM-02-I1 blank name, bad slug
+marks:
+  - admin
+  - usefixtures: [admin, admin_artist]
+stages:
+  - name: name ""
+    request:
+      url: "{base_url}/admin/artists/{admin_artist}"
+      method: PATCH
+      headers: {Authorization: "Bearer {admin.token}"}
+      json: {name: ""}
+    response:
+      status_code: 422
+  - name: slug Bad Slug
+    request:
+      url: "{base_url}/admin/artists/{admin_artist}"
+      method: PATCH
+      headers: {Authorization: "Bearer {admin.token}"}
+      json: {slug: Bad Slug}
+    response:
+      status_code: 422
+---
+test_name: T-ADM-02-I2 wrong type
+marks:
+  - admin
+  - usefixtures: [admin]
+stages:
+  - name: /admin/artists/abc
+    request:
+      url: "{base_url}/admin/artists/abc"
+      method: PATCH
+      headers: {Authorization: "Bearer {admin.token}"}
+      json: {name: x}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-ADM-02-E1 no body
+marks:
+  - admin
+  - usefixtures: [admin, admin_artist]
+stages:
+  - name: no body
+    request:
+      url: "{base_url}/admin/artists/{admin_artist}"
+      method: PATCH
+      headers: {Authorization: "Bearer {admin.token}", Content-Type: application/json}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-ADM-02-F1 listener
+marks:
+  - admin
+  - usefixtures: [admin_artist, stranger]
+stages:
+  - name: as stranger
+    request:
+      url: "{base_url}/admin/artists/{admin_artist}"
+      method: PATCH
+      headers: {Authorization: "Bearer {stranger.token}"}
+      json: {name: x}
+    response:
+      status_code: 403
+      json:
+        error: {code: forbidden}
+---
+test_name: T-ADM-02-U1 no token
+marks:
+  - admin
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/admin/artists/1"
+      method: PATCH
+      json: {name: x}
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}

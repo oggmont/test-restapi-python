@@ -1,0 +1,52 @@
+# T-CAT-02 GET /artists/{slug}
+# Auth: – · Covers: CAT-02, CAT-17
+---
+test_name: T-CAT-02-H1 artist page
+marks:
+  - usefixtures: [catalog]
+stages:
+  - name: anon, {catalog.band}
+    request:
+      url: "{base_url}/artists/{catalog.band}"
+      method: GET
+    response:
+      status_code: 200
+      json:
+        name: The Beatles
+        artist_type: group
+        country_code: GB
+        formed_year: 1960
+        disbanded_year: 1970
+        album_count: !anyint
+        track_count: !anyint
+        follower_count: !anyint
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: artist-detail}
+        - function: runlist_tests.verify:no_key
+          extra_kwargs: {path: "@", key: is_followed_by_me}
+---
+test_name: T-CAT-02-H2 with a token
+marks:
+  - usefixtures: [fresh, catalog]
+stages:
+  - name: as fresh
+    request:
+      url: "{base_url}/artists/{catalog.band}"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      json:
+        is_followed_by_me: false
+---
+test_name: T-CAT-02-N1 unknown slug
+stages:
+  - name: missing slug
+    request:
+      url: "{base_url}/artists/{missing}"
+      method: GET
+    response:
+      status_code: 404
+      json:
+        error: {code: not_found}

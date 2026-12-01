@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/saved-track-page.json",
+  "title": "GET /me/tracks",
+  "allOf": [ { "$ref": "common.json#/$defs/page" } ],
+  "properties": {
+    "items": {
+      "items": {
+        "type": "object",
+        "required": ["saved_at", "track"],
+        "properties": {
+          "saved_at": { "$ref": "common.json#/$defs/timestamp" },
+          "track": { "$ref": "common.json#/$defs/track-card" }
+        }
+      }
+    }
+  }
+}

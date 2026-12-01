@@ -1,0 +1,128 @@
+# T-COL-01 GET /playlists/{id}/collaborators
+# Auth: owner, collaborators · Covers: COL-01 · Data: pl_shared, pl_public
+---
+test_name: T-COL-01-H1 the owner lists collaborators
+marks:
+  - usefixtures: [pl_shared, owner, editor, viewer]
+stages:
+  - name: as owner
+    request:
+      url: "{base_url}/playlists/{pl_shared}/collaborators"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: collaborator-list}
+        - function: runlist_tests.verify:item_has
+          extra_kwargs: {where: {username: "{editor}"}, has: {role: editor}}
+        - function: runlist_tests.verify:item_has
+          extra_kwargs: {where: {username: "{viewer}"}, has: {role: viewer}}
+        - function: runlist_tests.verify:every_has
+          extra_kwargs: {path: items, keys: [display_name, added_at]}
+---
+test_name: T-COL-01-H2 collaborators can list them
+marks:
+  - usefixtures: [pl_shared, editor, viewer]
+stages:
+  - name: as editor
+    request:
+      url: "{base_url}/playlists/{pl_shared}/collaborators"
+      method: GET
+      headers: {Authorization: "Bearer {editor.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:contains_all
+        extra_kwargs: {path: "items[].username", values: ["{editor}", "{viewer}"]}
+  - name: as viewer
+    request:
+      url: "{base_url}/playlists/{pl_shared}/collaborators"
+      method: GET
+      headers: {Authorization: "Bearer {viewer.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:contains_all
+        extra_kwargs: {path: "items[].username", values: ["{editor}", "{viewer}"]}
+---
+test_name: T-COL-01-F1 stranger on a public playlist
+marks:
+  - usefixtures: [pl_public, stranger]
+stages:
+  - name: as stranger
+    request:
+      url: "{base_url}/playlists/{pl_public}/collaborators"
+      method: GET
+      headers: {Authorization: "Bearer {stranger.token}"}
+    response:
+      status_code: 403
+      json:
+        error: {code: forbidden}
+---
+test_name: T-COL-01-N2 stranger on a private playlist
+marks:
+  - usefixtures: [pl_shared, stranger]
+stages:
+  - name: as stranger
+    request:
+      url: "{base_url}/playlists/{pl_shared}/collaborators"
+      method: GET
+      headers: {Authorization: "Bearer {stranger.token}"}
+    response:
+      status_code: 404
+---
+test_name: T-COL-01-N1 unknown playlist
+marks:
+  - usefixtures: [owner]
+stages:
+  - name: missing ID
+    request:
+      url: "{base_url}/playlists/{missing_id}/collaborators"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 404
+---
+test_name: T-COL-01-I1 wrong type
+marks:
+  - usefixtures: [owner]
+stages:
+  - name: /playlists/abc/collaborators
+    request:
+      url: "{base_url}/playlists/abc/collaborators"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-COL-01-E1 no collaborators
+marks:
+  - usefixtures: [pl_private, owner]
+stages:
+  - name: as owner, pl_private
+    request:
+      url: "{base_url}/playlists/{pl_private}/collaborators"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:empty_page
+---
+test_name: T-COL-01-U1 no token
+marks:
+  - usefixtures: [pl_public]
+  - known_issue("F-06")
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/playlists/{pl_public}/collaborators"
+      method: GET
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}

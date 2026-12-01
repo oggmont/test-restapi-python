@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/user-profile.json",
+  "title": "A public profile: GET /users/{username}, and the answer of POST /users",
+  "allOf": [
+    { "$ref": "common.json#/$defs/public-profile" },
+    { "$ref": "common.json#/$defs/no-email" }
+  ]
+}

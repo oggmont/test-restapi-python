@@ -1,0 +1,70 @@
+# T-FOL-07 GET /me/following/artists
+# Auth: ✓ · Covers: FOL-08 · Data: fresh
+---
+test_name: T-FOL-07-H1 followed artists
+marks:
+  - usefixtures: [artist_lock, fresh, catalog]
+stages:
+  - name: follow {catalog.band}
+    request:
+      url: "{base_url}/me/following/artists/{catalog.band}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 204
+  - name: follow {catalog.band2}
+    request:
+      url: "{base_url}/me/following/artists/{catalog.band2}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 204
+  - name: both listed
+    request:
+      url: "{base_url}/me/following/artists"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: followed-artist-page}
+        - function: runlist_tests.verify:contains_all
+          extra_kwargs: {path: "items[].artist.slug", values: ["{catalog.band}", "{catalog.band2}"]}
+---
+test_name: T-FOL-07-I1 paging out of range
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: limit=0
+    request:
+      url: "{base_url}/me/following/artists?limit=0"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 422
+---
+test_name: T-FOL-07-E1 none
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: a new fresh user
+    request:
+      url: "{base_url}/me/following/artists"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:empty_page
+---
+test_name: T-FOL-07-U1 no token
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/me/following/artists"
+      method: GET
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}

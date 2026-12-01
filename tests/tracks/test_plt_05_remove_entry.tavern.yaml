@@ -1,0 +1,163 @@
+# T-PLT-05 DELETE /playlists/{id}/tracks/{position} (remove one entry)
+# Auth: owner, editor · Covers: PLT-10, PLT-12, PLT-13 · Data: pl_fresh
+---
+test_name: T-PLT-05-H1 remove the first entry
+marks:
+  - usefixtures: [pl_fresh, owner, catalog]
+stages:
+  - name: the current ETag
+    request:
+      url: "{base_url}/playlists/{pl_fresh}"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      save:
+        headers: {before: ETag}
+  - name: remove position 1
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks/1"
+      method: DELETE
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{before}"}
+    response:
+      status_code: 200
+      json:
+        removed: {position: 1, track_id: !int "{catalog.t1}"}
+        version: !anyint
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: entry-removed}
+        - function: runlist_tests.verify:etag_changed
+          extra_kwargs: {previous: "{before}"}
+  - name: the entries close the gap
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:track_order
+        extra_kwargs: {expected: ["{catalog.t2}", "{catalog.t3}"]}
+---
+test_name: T-PLT-05-H2 the editor removes
+marks:
+  - usefixtures: [pl_fresh, editor, catalog]
+stages:
+  - name: as editor, position 3
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks/3"
+      method: DELETE
+      headers: {Authorization: "Bearer {editor.token}", If-Match: "{pl_fresh.etag}"}
+    response:
+      status_code: 200
+      json:
+        removed: {position: 3, track_id: !int "{catalog.t3}"}
+---
+test_name: T-PLT-05-P2 no If-Match
+marks:
+  - usefixtures: [pl_fresh, owner]
+stages:
+  - name: without If-Match
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks/1"
+      method: DELETE
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 428
+      json:
+        error: {code: precondition_required}
+---
+test_name: T-PLT-05-P1 stale version
+marks:
+  - usefixtures: [pl_fresh, owner]
+stages:
+  - name: If-Match stale
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks/1"
+      method: DELETE
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{stale}"}
+    response:
+      status_code: 412
+      json:
+        error: {code: precondition_failed}
+---
+test_name: T-PLT-05-F1 a viewer can't remove
+marks:
+  - usefixtures: [pl_fresh, viewer]
+stages:
+  - name: as viewer
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks/1"
+      method: DELETE
+      headers: {Authorization: "Bearer {viewer.token}", If-Match: "{pl_fresh.etag}"}
+    response:
+      status_code: 403
+      json:
+        error: {code: forbidden}
+---
+test_name: T-PLT-05-N2 stranger, private
+marks:
+  - usefixtures: [pl_fresh, stranger]
+stages:
+  - name: as stranger
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks/1"
+      method: DELETE
+      headers: {Authorization: "Bearer {stranger.token}", If-Match: "{pl_fresh.etag}"}
+    response:
+      status_code: 404
+---
+test_name: T-PLT-05-N1 no entry at that position
+marks:
+  - usefixtures: [pl_fresh, owner]
+stages:
+  - name: position 9
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks/9"
+      method: DELETE
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_fresh.etag}"}
+    response:
+      status_code: 404
+      json:
+        error: {code: not_found}
+---
+test_name: T-PLT-05-N1b unknown playlist
+marks:
+  - usefixtures: [owner]
+stages:
+  - name: missing ID
+    request:
+      url: "{base_url}/playlists/{missing_id}/tracks/1"
+      method: DELETE
+      headers: {Authorization: "Bearer {owner.token}", If-Match: '"1"'}
+    response:
+      status_code: 404
+---
+test_name: T-PLT-05-I1 wrong type
+marks:
+  - usefixtures: [pl_fresh, owner]
+stages:
+  - name: /tracks/abc
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks/abc"
+      method: DELETE
+      headers: {Authorization: "Bearer {owner.token}", If-Match: "{pl_fresh.etag}"}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-PLT-05-U1 no token
+marks:
+  - usefixtures: [pl_public]
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/playlists/{pl_public}/tracks/1"
+      method: DELETE
+      headers: {If-Match: '"1"'}
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}

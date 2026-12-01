@@ -1,0 +1,209 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/common.json",
+  "title": "Shared definitions of the Runlist API (API-Design.md)",
+  "$defs": {
+    "id": { "type": "integer", "minimum": 1 },
+    "count": { "type": "integer", "minimum": 0 },
+    "timestamp": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$" },
+    "nullable-timestamp": { "anyOf": [ { "$ref": "#/$defs/timestamp" }, { "type": "null" } ] },
+    "date": { "type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+    "year": { "type": ["integer", "null"], "minimum": 1000, "maximum": 3000 },
+    "duration": { "type": "string", "pattern": "^(\\d+:)?\\d{1,2}:\\d{2}$" },
+    "nullable-string": { "type": ["string", "null"] },
+    "url": { "type": ["string", "null"], "pattern": "^https?://" },
+    "country": { "type": ["string", "null"], "pattern": "^[A-Z]{2}$" },
+    "visibility": { "enum": ["public", "unlisted", "private"] },
+    "playlist-role": { "enum": ["owner", "editor", "viewer"] },
+    "account-role": { "enum": ["listener", "curator", "admin"] },
+    "uuid": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
+
+    "no-secrets": {
+      "$comment": "§6 Never: no password, password_hash or auth_subject (also checked on every response by ContractInvariantsFilter)",
+      "not": { "anyOf": [ { "required": ["password"] }, { "required": ["password_hash"] }, { "required": ["auth_subject"] } ] }
+    },
+    "no-email": { "not": { "required": ["email"] } },
+    "no-share-token": { "not": { "required": ["share_token"] } },
+
+    "page": {
+      "type": "object",
+      "required": ["items", "limit", "offset", "total"],
+      "properties": {
+        "items": { "type": "array" },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "offset": { "$ref": "#/$defs/count" },
+        "total": { "$ref": "#/$defs/count" }
+      }
+    },
+
+    "user-ref": {
+      "type": "object",
+      "required": ["username", "display_name"],
+      "properties": {
+        "user_id": { "$ref": "#/$defs/id" },
+        "username": { "type": "string", "pattern": "^[a-z0-9_.]{3,30}$" },
+        "display_name": { "type": "string", "minLength": 1 }
+      },
+      "allOf": [ { "$ref": "#/$defs/no-secrets" }, { "$ref": "#/$defs/no-email" } ]
+    },
+    "nullable-user-ref": { "anyOf": [ { "$ref": "#/$defs/user-ref" }, { "type": "null" } ] },
+
+    "user-card": {
+      "type": "object",
+      "required": ["user_id", "username", "display_name", "is_verified", "follower_count"],
+      "properties": {
+        "user_id": { "$ref": "#/$defs/id" },
+        "username": { "type": "string" },
+        "display_name": { "type": "string" },
+        "avatar_url": { "$ref": "#/$defs/url" },
+        "is_verified": { "type": "boolean" },
+        "follower_count": { "$ref": "#/$defs/count" },
+        "followed_at": { "$ref": "#/$defs/timestamp" }
+      },
+      "allOf": [ { "$ref": "#/$defs/no-secrets" }, { "$ref": "#/$defs/no-email" } ]
+    },
+
+    "public-profile": {
+      "type": "object",
+      "required": ["user_id", "username", "display_name", "country_code", "bio", "avatar_url", "is_verified",
+                   "follower_count", "following_count"],
+      "properties": {
+        "user_id": { "$ref": "#/$defs/id" },
+        "username": { "type": "string", "pattern": "^[a-z0-9_.]{3,30}$" },
+        "display_name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "country_code": { "$ref": "#/$defs/country" },
+        "bio": { "$ref": "#/$defs/nullable-string" },
+        "avatar_url": { "$ref": "#/$defs/url" },
+        "is_verified": { "type": "boolean" },
+        "follower_count": { "$ref": "#/$defs/count" },
+        "following_count": { "$ref": "#/$defs/count" },
+        "created_at": { "$ref": "#/$defs/timestamp" },
+        "is_followed_by_me": { "type": "boolean" }
+      },
+      "allOf": [ { "$ref": "#/$defs/no-secrets" } ]
+    },
+
+    "playlist-summary": {
+      "type": "object",
+      "required": ["playlist_id", "name", "visibility", "owner", "is_collaborative", "track_count", "duration_ms",
+                   "follower_count", "version", "created_at", "updated_at"],
+      "properties": {
+        "playlist_id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "$ref": "#/$defs/nullable-string" },
+        "visibility": { "$ref": "#/$defs/visibility" },
+        "cover_url": { "$ref": "#/$defs/url" },
+        "owner": { "$ref": "#/$defs/user-ref" },
+        "is_collaborative": { "type": "boolean" },
+        "track_count": { "$ref": "#/$defs/count" },
+        "duration_ms": { "$ref": "#/$defs/count" },
+        "follower_count": { "$ref": "#/$defs/count" },
+        "version": { "$ref": "#/$defs/id" },
+        "created_at": { "$ref": "#/$defs/timestamp" },
+        "updated_at": { "$ref": "#/$defs/timestamp" }
+      },
+      "allOf": [ { "$ref": "#/$defs/no-share-token" } ]
+    },
+
+    "album-ref": {
+      "type": "object",
+      "required": ["album_id", "title"],
+      "properties": {
+        "album_id": { "$ref": "#/$defs/id" },
+        "title": { "type": "string" },
+        "slug": { "type": ["string", "null"] },
+        "artist_slug": { "type": ["string", "null"] }
+      }
+    },
+    "artist-ref": {
+      "type": "object",
+      "required": ["artist_id", "name", "slug"],
+      "properties": {
+        "artist_id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "slug": { "type": "string" }
+      }
+    },
+    "nullable-artist-ref": { "anyOf": [ { "$ref": "#/$defs/artist-ref" }, { "type": "null" } ] },
+
+    "track-card": {
+      "type": "object",
+      "required": ["track_id", "name", "duration_ms", "duration", "artists", "album"],
+      "properties": {
+        "track_id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "duration_ms": { "$ref": "#/$defs/count" },
+        "duration": { "$ref": "#/$defs/duration" },
+        "artists": { "type": "array", "items": { "type": "string" } },
+        "album": { "$ref": "#/$defs/album-ref" },
+        "is_liked": { "type": "boolean" }
+      }
+    },
+
+    "artist-card": {
+      "type": "object",
+      "required": ["artist_id", "name", "slug", "artist_type", "country_code", "follower_count", "album_count", "track_count"],
+      "properties": {
+        "artist_id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "slug": { "type": "string" },
+        "artist_type": { "type": ["string", "null"] },
+        "country_code": { "$ref": "#/$defs/country" },
+        "formed_year": { "$ref": "#/$defs/year" },
+        "disbanded_year": { "$ref": "#/$defs/year" },
+        "image_url": { "$ref": "#/$defs/url" },
+        "follower_count": { "$ref": "#/$defs/count" },
+        "album_count": { "$ref": "#/$defs/count" },
+        "track_count": { "$ref": "#/$defs/count" }
+      }
+    },
+
+    "album-card": {
+      "type": "object",
+      "required": ["album_id", "title", "slug", "release_date", "album_type", "artist", "genres", "track_count"],
+      "properties": {
+        "album_id": { "$ref": "#/$defs/id" },
+        "title": { "type": "string" },
+        "edition": { "$ref": "#/$defs/nullable-string" },
+        "slug": { "type": "string" },
+        "release_date": { "$ref": "#/$defs/date" },
+        "release_year": { "$ref": "#/$defs/year" },
+        "album_type": { "type": ["string", "null"] },
+        "artist": { "$ref": "#/$defs/nullable-artist-ref" },
+        "primary_genre": { "$ref": "#/$defs/nullable-string" },
+        "genres": { "type": "array", "items": { "type": "string" } },
+        "track_count": { "$ref": "#/$defs/count" },
+        "disc_count": { "type": ["integer", "null"] },
+        "duration_ms": { "type": ["integer", "null"] },
+        "cover_url": { "$ref": "#/$defs/url" },
+        "role": { "type": "string" }
+      }
+    },
+
+    "credit": {
+      "type": "object",
+      "required": ["person_id", "name", "role"],
+      "properties": {
+        "person_id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string" },
+        "role": { "type": "string" },
+        "credited_as": { "$ref": "#/$defs/nullable-string" }
+      }
+    },
+
+    "song": {
+      "type": "object",
+      "required": ["song_id", "title", "credits"],
+      "properties": {
+        "song_id": { "$ref": "#/$defs/id" },
+        "title": { "type": "string" },
+        "first_release_year": { "$ref": "#/$defs/year" },
+        "language": { "$ref": "#/$defs/nullable-string" },
+        "is_traditional": { "type": "boolean" },
+        "iswc": { "$ref": "#/$defs/nullable-string" },
+        "artist": { "$ref": "#/$defs/nullable-artist-ref" },
+        "credits": { "type": "array", "items": { "$ref": "#/$defs/credit" } }
+      }
+    }
+  }
+}

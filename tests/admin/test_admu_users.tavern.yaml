@@ -1,0 +1,266 @@
+# T-ADMU-01 PUT /admin/users/{username}/role · T-ADMU-02 PUT /admin/users/{username}/password
+# Auth: admin · Covers: ADMU-01 to ADMU-05, AUTH-12, ROLE-02 · Data: fresh
+#
+# ------------------------------------------------------------------ T-ADMU-01 PUT /admin/users/{username}/role
+---
+test_name: T-ADMU-01-H1 promote to curator
+marks:
+  - admin
+  - usefixtures: [admin, fresh]
+stages:
+  - name: role curator
+    request:
+      url: "{base_url}/admin/users/{fresh}/role"
+      method: PUT
+      headers: {Authorization: "Bearer {admin.token}"}
+      json: {role: curator}
+    response:
+      status_code: 200
+      json:
+        user_id: !int "{fresh.user_id}"
+        username: "{fresh}"
+        role: curator
+      verify_response_with:
+        function: runlist_tests.verify:schema
+        extra_kwargs: {name: role-change}
+  - name: fresh's existing token can write the catalog (the role is read on every request)
+    request:
+      url: "{base_url}/admin/artists"
+      method: POST
+      headers: {Authorization: "Bearer {fresh.token}"}
+      json: {name: "Promoted {run}", artist_type: group}
+    response:
+      status_code: 201
+---
+test_name: T-ADMU-01-H2 back to listener
+marks:
+  - admin
+  - usefixtures: [admin, curator]
+stages:
+  - name: role listener
+    request:
+      url: "{base_url}/admin/users/{curator}/role"
+      method: PUT
+      headers: {Authorization: "Bearer {admin.token}"}
+      json: {role: listener}
+    response:
+      status_code: 200
+      json:
+        role: listener
+  - name: the catalog is closed again
+    request:
+      url: "{base_url}/admin/artists"
+      method: POST
+      headers: {Authorization: "Bearer {curator.token}"}
+      json: {name: "Demoted {run}", artist_type: group}
+    response:
+      status_code: 403
+---
+test_name: T-ADMU-01-I1 unknown role
+marks:
+  - admin
+  - usefixtures: [admin, fresh]
+stages:
+  - name: role superuser
+    request:
+      url: "{base_url}/admin/users/{fresh}/role"
+      method: PUT
+      headers: {Authorization: "Bearer {admin.token}"}
+      json: {role: superuser}
+    response:
+      status_code: 422
+---
+test_name: T-ADMU-01-I2 own role
+marks:
+  - admin
+  - usefixtures: [admin]
+stages:
+  - name: /admin/users/{admin}/role
+    request:
+      url: "{base_url}/admin/users/{admin}/role"
+      method: PUT
+      headers: {Authorization: "Bearer {admin.token}"}
+      json: {role: listener}
+    response:
+      status_code: 422
+      json:
+        error: {code: cannot_change_own_role}
+---
+test_name: T-ADMU-01-N1 unknown user
+marks:
+  - admin
+  - usefixtures: [admin]
+stages:
+  - name: missing username
+    request:
+      url: "{base_url}/admin/users/{missing}/role"
+      method: PUT
+      headers: {Authorization: "Bearer {admin.token}"}
+      json: {role: curator}
+    response:
+      status_code: 404
+---
+test_name: T-ADMU-01-E1 empty object
+marks:
+  - admin
+  - usefixtures: [admin, fresh]
+stages:
+  - name: empty object
+    request:
+      url: "{base_url}/admin/users/{fresh}/role"
+      method: PUT
+      headers: {Authorization: "Bearer {admin.token}"}
+      json: {}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {fields: [role]}
+---
+test_name: T-ADMU-01-F1 curator or listener
+marks:
+  - admin
+  - usefixtures: [curator, stranger, fresh2]
+stages:
+  - name: as a curator
+    request:
+      url: "{base_url}/admin/users/{fresh2}/role"
+      method: PUT
+      headers: {Authorization: "Bearer {curator.token}"}
+      json: {role: curator}
+    response:
+      status_code: 403
+      json:
+        error: {code: forbidden}
+  - name: as stranger
+    request:
+      url: "{base_url}/admin/users/{fresh2}/role"
+      method: PUT
+      headers: {Authorization: "Bearer {stranger.token}"}
+      json: {role: curator}
+    response:
+      status_code: 403
+      json:
+        error: {code: forbidden}
+---
+test_name: T-ADMU-01-U1 no token
+marks:
+  - admin
+  - usefixtures: [fresh]
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/admin/users/{fresh}/role"
+      method: PUT
+      json: {role: curator}
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}
+# ------------------------------------------------------------------ T-ADMU-02 PUT /admin/users/{username}/password
+---
+test_name: T-ADMU-02-H1 set a password
+marks:
+  - admin
+  - usefixtures: [admin, fresh]
+stages:
+  - name: set it
+    request:
+      url: "{base_url}/admin/users/{fresh}/password"
+      method: PUT
+      headers: {Authorization: "Bearer {admin.token}"}
+      json: {password: "Reset-pass-{run}"}
+    response:
+      status_code: 204
+  - name: fresh logs in with it
+    request:
+      url: "{base_url}/auth/login"
+      method: POST
+      json: {username: "{fresh}", password: "Reset-pass-{run}"}
+    response:
+      status_code: 200
+  - name: fresh's old refresh token is revoked
+    request:
+      url: "{base_url}/auth/refresh"
+      method: POST
+      json: {refresh_token: "{fresh.refresh}"}
+    response:
+      status_code: 401
+      json:
+        error: {code: invalid_grant}
+---
+test_name: T-ADMU-02-I1 too short
+marks:
+  - admin
+  - usefixtures: [admin, fresh]
+stages:
+  - name: 7 characters
+    request:
+      url: "{base_url}/admin/users/{fresh}/password"
+      method: PUT
+      headers: {Authorization: "Bearer {admin.token}"}
+      json: {password: Short-7}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {fields: [password]}
+---
+test_name: T-ADMU-02-N1 unknown user
+marks:
+  - admin
+  - usefixtures: [admin]
+stages:
+  - name: missing username
+    request:
+      url: "{base_url}/admin/users/{missing}/password"
+      method: PUT
+      headers: {Authorization: "Bearer {admin.token}"}
+      json: {password: "Reset-pass-{run}"}
+    response:
+      status_code: 404
+---
+test_name: T-ADMU-02-E1 empty object
+marks:
+  - admin
+  - usefixtures: [admin, fresh]
+stages:
+  - name: empty object
+    request:
+      url: "{base_url}/admin/users/{fresh}/password"
+      method: PUT
+      headers: {Authorization: "Bearer {admin.token}"}
+      json: {}
+    response:
+      status_code: 422
+---
+test_name: T-ADMU-02-F1 listener
+marks:
+  - admin
+  - usefixtures: [stranger, fresh]
+stages:
+  - name: as stranger
+    request:
+      url: "{base_url}/admin/users/{fresh}/password"
+      method: PUT
+      headers: {Authorization: "Bearer {stranger.token}"}
+      json: {password: "Reset-pass-{run}"}
+    response:
+      status_code: 403
+      json:
+        error: {code: forbidden}
+---
+test_name: T-ADMU-02-U1 no token
+marks:
+  - admin
+  - usefixtures: [fresh]
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/admin/users/{fresh}/password"
+      method: PUT
+      json: {password: "Reset-pass-{run}"}
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}

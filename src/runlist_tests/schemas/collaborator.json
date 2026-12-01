@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/collaborator.json",
+  "title": "A collaborator of a playlist",
+  "type": "object",
+  "required": ["username", "display_name", "role", "added_at"],
+  "properties": {
+    "user_id": { "$ref": "common.json#/$defs/id" },
+    "username": { "type": "string" },
+    "display_name": { "type": "string" },
+    "avatar_url": { "$ref": "common.json#/$defs/url" },
+    "role": { "enum": ["editor", "viewer"] },
+    "added_at": { "$ref": "common.json#/$defs/timestamp" }
+  },
+  "allOf": [ { "$ref": "common.json#/$defs/no-secrets" }, { "$ref": "common.json#/$defs/no-email" } ]
+}

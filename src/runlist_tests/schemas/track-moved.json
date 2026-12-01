@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/track-moved.json",
+  "title": "POST /playlists/{id}/tracks/move",
+  "type": "object",
+  "required": ["version"],
+  "properties": {
+    "playlist_id": { "$ref": "common.json#/$defs/id" },
+    "from": { "$ref": "common.json#/$defs/id" },
+    "to": { "$ref": "common.json#/$defs/id" },
+    "version": { "$ref": "common.json#/$defs/id" }
+  }
+}

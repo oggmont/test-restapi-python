@@ -1,0 +1,65 @@
+# T-LIB-05 GET /me/albums
+# Auth: ✓ · Covers: LIB-06 · Data: fresh
+---
+test_name: T-LIB-05-H1 saved albums
+marks:
+  - usefixtures: [fresh, catalog]
+stages:
+  - name: save Abbey Road
+    request:
+      url: "{base_url}/me/albums/{catalog.album_id}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 204
+  - name: the list
+    request:
+      url: "{base_url}/me/albums"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: saved-album-page}
+        - function: runlist_tests.verify:item_has
+          extra_kwargs: {where: {album.album_id: "{catalog.album_id}"}, has: {album.title: Abbey Road}}
+        - function: runlist_tests.verify:every_has
+          extra_kwargs: {path: items, keys: [saved_at]}
+---
+test_name: T-LIB-05-I1 paging out of range
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: limit=101
+    request:
+      url: "{base_url}/me/albums?limit=101"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 422
+---
+test_name: T-LIB-05-E1 nothing saved
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: as fresh
+    request:
+      url: "{base_url}/me/albums"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:empty_page
+---
+test_name: T-LIB-05-U1 no token
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/me/albums"
+      method: GET
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}

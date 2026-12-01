@@ -1,0 +1,154 @@
+# T-COL-03 DELETE /playlists/{id}/collaborators/{username}
+# Auth: owner, or the collaborator themselves · Covers: COL-06, COL-07 · Data: pl_fresh owned by
+# owner, editor as editor, viewer as viewer
+---
+test_name: T-COL-03-H1 the owner removes a collaborator
+marks:
+  - usefixtures: [pl_fresh, owner, viewer]
+stages:
+  - name: remove viewer
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/collaborators/{viewer}"
+      method: DELETE
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 204
+  - name: not listed any more
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/collaborators"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:not_contains
+        extra_kwargs: {path: "items[].username", value: "{viewer}"}
+  - name: the viewer can't open the private playlist
+    request:
+      url: "{base_url}/playlists/{pl_fresh}"
+      method: GET
+      headers: {Authorization: "Bearer {viewer.token}"}
+    response:
+      status_code: 404
+---
+test_name: T-COL-03-H2 a collaborator leaves
+marks:
+  - usefixtures: [pl_fresh, editor]
+stages:
+  - name: editor removes themselves
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/collaborators/{editor}"
+      method: DELETE
+      headers: {Authorization: "Bearer {editor.token}"}
+    response:
+      status_code: 204
+---
+test_name: T-COL-03-H3 their entries stay
+marks:
+  - usefixtures: [pl_fresh, owner, editor, catalog]
+stages:
+  - name: editor adds {catalog.t4}
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks"
+      method: POST
+      headers: {Authorization: "Bearer {editor.token}", If-Match: "{pl_fresh.etag}"}
+      json: {track_ids: [!int "{catalog.t4}"]}
+    response:
+      status_code: 201
+  - name: the owner removes the editor
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/collaborators/{editor}"
+      method: DELETE
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 204
+  - name: the entry stays with added_by editor (COL-07)
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:item_has
+        extra_kwargs: {where: {position: 4}, has: {track.track_id: "{catalog.t4}", added_by.username: "{editor}"}}
+---
+test_name: T-COL-03-F1 an editor removes someone else
+marks:
+  - usefixtures: [pl_fresh, editor, viewer]
+stages:
+  - name: as editor, remove viewer
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/collaborators/{viewer}"
+      method: DELETE
+      headers: {Authorization: "Bearer {editor.token}"}
+    response:
+      status_code: 403
+      json:
+        error: {code: forbidden}
+---
+test_name: T-COL-03-N1 unknown user
+marks:
+  - usefixtures: [pl_fresh, owner]
+stages:
+  - name: missing username
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/collaborators/{missing}"
+      method: DELETE
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 404
+      json:
+        error: {code: not_found}
+---
+test_name: T-COL-03-N1b the user isn't a collaborator (Q-T-04)
+marks:
+  - usefixtures: [pl_fresh, owner, stranger]
+  - known_issue("F-07")
+stages:
+  - name: remove stranger
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/collaborators/{stranger}"
+      method: DELETE
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 404
+---
+test_name: T-COL-03-N2 stranger, private
+marks:
+  - usefixtures: [pl_fresh, stranger, viewer]
+stages:
+  - name: as stranger
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/collaborators/{viewer}"
+      method: DELETE
+      headers: {Authorization: "Bearer {stranger.token}"}
+    response:
+      status_code: 404
+---
+test_name: T-COL-03-I1 wrong type
+marks:
+  - usefixtures: [owner, viewer]
+stages:
+  - name: /playlists/abc/collaborators/{viewer}
+    request:
+      url: "{base_url}/playlists/abc/collaborators/{viewer}"
+      method: DELETE
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-COL-03-U1 no token
+marks:
+  - usefixtures: [pl_shared, viewer]
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/playlists/{pl_shared}/collaborators/{viewer}"
+      method: DELETE
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}

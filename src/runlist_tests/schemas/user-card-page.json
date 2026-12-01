@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/user-card-page.json",
+  "title": "Followers and following, and GET /playlists/{id}/followers",
+  "allOf": [ { "$ref": "common.json#/$defs/page" } ],
+  "properties": { "items": { "items": { "$ref": "common.json#/$defs/user-card" } } }
+}

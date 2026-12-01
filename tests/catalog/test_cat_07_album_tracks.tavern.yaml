@@ -1,0 +1,53 @@
+# T-CAT-07 GET /albums/{id}/tracks
+# Auth: – · Covers: CAT-08
+---
+test_name: T-CAT-07-H1 track listing, by disc and track number
+marks:
+  - usefixtures: [catalog]
+stages:
+  - name: the album's track_count
+    request:
+      url: "{base_url}/albums/{catalog.album_id}"
+      method: GET
+    response:
+      status_code: 200
+      save:
+        json: {track_count: track_count}
+  - name: anon
+    request:
+      url: "{base_url}/albums/{catalog.album_id}/tracks"
+      method: GET
+    response:
+      status_code: 200
+      json:
+        items:
+          - name: Come Together
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: album-track-list}
+        - function: runlist_tests.verify:sorted_by_keys
+          extra_kwargs: {keys: [disc_number, track_number]}
+        - function: runlist_tests.verify:value
+          extra_kwargs: {path: total, expected: "{track_count}"}
+        - function: runlist_tests.verify:every_has
+          extra_kwargs: {path: items, keys: [track_id, name, duration, composer, song_id]}
+---
+test_name: T-CAT-07-N1 unknown album
+stages:
+  - name: missing ID
+    request:
+      url: "{base_url}/albums/{missing_id}/tracks"
+      method: GET
+    response:
+      status_code: 404
+---
+test_name: T-CAT-07-I1 wrong type
+stages:
+  - name: /albums/abc/tracks
+    request:
+      url: "{base_url}/albums/abc/tracks"
+      method: GET
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}

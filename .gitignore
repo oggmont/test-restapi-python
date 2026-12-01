@@ -1,0 +1,30 @@
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Test output and reports (make clean)
+reports/
+allure-results/
+allure-report/
+
+# Local settings and secrets (.env.example is the committed template)
+.env
+.env.*
+!.env.example
+.secrets
+
+# act (local GitHub Actions) artifacts
+.act-artifacts/
+
+# IDEs and OS files
+.idea/
+.vscode/
+.DS_Store
+
+# Claude Code project notes (as in the sibling repos: they stay local)
+CLAUDE.md
+CLAUDE.local.md
+Prompts.md

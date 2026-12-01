@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/my-playlist-page.json",
+  "title": "GET /me/playlists",
+  "allOf": [ { "$ref": "common.json#/$defs/page" } ],
+  "properties": {
+    "items": {
+      "items": {
+        "allOf": [ { "$ref": "common.json#/$defs/playlist-summary" } ],
+        "required": ["my_role", "is_favorite", "last_added_at"],
+        "properties": {
+          "my_role": { "$ref": "common.json#/$defs/playlist-role" },
+          "is_favorite": { "type": "boolean" },
+          "last_added_at": { "$ref": "common.json#/$defs/nullable-timestamp" },
+          "contains_track": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}

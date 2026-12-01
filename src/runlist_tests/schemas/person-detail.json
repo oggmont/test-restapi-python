@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/person-detail.json",
+  "title": "GET /people/{id}: bands and songwriting credits",
+  "type": "object",
+  "required": ["person_id", "name", "bands", "credits"],
+  "properties": {
+    "person_id": { "$ref": "common.json#/$defs/id" },
+    "name": { "type": "string" },
+    "birth_name": { "$ref": "common.json#/$defs/nullable-string" },
+    "birth_date": { "$ref": "common.json#/$defs/date" },
+    "death_date": { "$ref": "common.json#/$defs/date" },
+    "birth_place": { "$ref": "common.json#/$defs/nullable-string" },
+    "image_url": { "$ref": "common.json#/$defs/url" },
+    "solo_artist": { "$ref": "common.json#/$defs/nullable-artist-ref" },
+    "bands": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["artist", "roles"],
+        "properties": {
+          "artist": { "$ref": "common.json#/$defs/artist-ref" },
+          "roles": { "type": "array", "items": { "type": "string" } },
+          "joined_year": { "$ref": "common.json#/$defs/year" },
+          "left_year": { "$ref": "common.json#/$defs/year" }
+        }
+      }
+    },
+    "credits": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["song_id", "title", "role"],
+        "properties": {
+          "song_id": { "$ref": "common.json#/$defs/id" },
+          "title": { "type": "string" },
+          "role": { "type": "string" },
+          "artist": { "$ref": "common.json#/$defs/nullable-artist-ref" }
+        }
+      }
+    }
+  }
+}

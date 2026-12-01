@@ -1,0 +1,173 @@
+# T-ACC-04 DELETE /me
+# Auth: ✓ · Covers: ACC-15 to ACC-17, AUTH-13 · Data: fresh with a playlist, a liked track and a
+# follow of owner
+---
+test_name: T-ACC-04-H1 delete the account
+marks:
+  - usefixtures: [fresh, owner, catalog]
+stages:
+  - name: fresh creates a playlist and favorites it (public, so anyone could open it)
+    request:
+      url: "{base_url}/playlists"
+      method: POST
+      headers: {Authorization: "Bearer {fresh.token}"}
+      json: {name: "Doomed {run}"}
+    response:
+      status_code: 201
+      save:
+        json: {doomed: playlist_id}
+  - name: favorite it
+    request:
+      url: "{base_url}/me/following/playlists/{doomed}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      json: {visibility: public}
+  - name: like a track
+    request:
+      url: "{base_url}/me/tracks/{catalog.t1}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 204
+  - name: follow owner
+    request:
+      url: "{base_url}/me/following/users/{owner}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 204
+  - name: delete the account
+    request:
+      url: "{base_url}/me"
+      method: DELETE
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 204
+  - name: the public profile is gone
+    request:
+      url: "{base_url}/users/{fresh}"
+      method: GET
+    response:
+      status_code: 404
+  - name: the old access token is refused
+    request:
+      url: "{base_url}/me"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 401
+  - name: the old refresh token is refused
+    request:
+      url: "{base_url}/auth/refresh"
+      method: POST
+      json: {refresh_token: "{fresh.refresh}"}
+    response:
+      status_code: 401
+      json:
+        error: {code: invalid_grant}
+  - name: the credentials are refused
+    request:
+      url: "{base_url}/auth/login"
+      method: POST
+      json: {username: "{fresh}", password: "{pw}"}
+    response:
+      status_code: 401
+      json:
+        error: {code: invalid_credentials}
+  - name: the playlist is gone
+    request:
+      url: "{base_url}/playlists/{doomed}"
+      method: GET
+    response:
+      status_code: 404
+---
+test_name: T-ACC-04-H2 follower counts are corrected
+marks:
+  - serial
+  - usefixtures: [fresh, owner]
+stages:
+  - name: fresh follows owner
+    request:
+      url: "{base_url}/me/following/users/{owner}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 204
+  - name: owner's follower_count before
+    request:
+      url: "{base_url}/users/{owner}"
+      method: GET
+    response:
+      status_code: 200
+      save:
+        json: {before: follower_count}
+  - name: delete fresh
+    request:
+      url: "{base_url}/me"
+      method: DELETE
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 204
+  - name: one follower less
+    request:
+      url: "{base_url}/users/{owner}"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:delta
+        extra_kwargs: {path: follower_count, before: "{before}", by: -1}
+---
+test_name: T-ACC-04-H3 entries added to someone else's playlist stay
+marks:
+  - p3
+  - usefixtures: [fresh, owner, pl_fresh, catalog]
+stages:
+  - name: owner makes fresh an editor
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/collaborators/{fresh}"
+      method: PUT
+      headers: {Authorization: "Bearer {owner.token}"}
+      json: {role: editor}
+    response:
+      status_code: 201
+  - name: fresh adds {catalog.t4}
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks"
+      method: POST
+      headers: {Authorization: "Bearer {fresh.token}", If-Match: "{pl_fresh.etag}"}
+      json: {track_ids: [!int "{catalog.t4}"]}
+    response:
+      status_code: 201
+  - name: delete fresh
+    request:
+      url: "{base_url}/me"
+      method: DELETE
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 204
+  - name: the entry stays, added_by null (ACC-16)
+    request:
+      url: "{base_url}/playlists/{pl_fresh}/tracks"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:track_order
+          extra_kwargs: {expected: ["{catalog.t1}", "{catalog.t2}", "{catalog.t3}", "{catalog.t4}"]}
+        - function: runlist_tests.verify:item_has
+          extra_kwargs: {where: {position: 4}, has: {added_by: "null"}}
+---
+test_name: T-ACC-04-U1 no token
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/me"
+      method: DELETE
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}

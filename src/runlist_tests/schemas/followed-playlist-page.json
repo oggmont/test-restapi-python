@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/followed-playlist-page.json",
+  "title": "GET /me/following/playlists: the caller's favorites, at most 5",
+  "type": "object",
+  "required": ["items"],
+  "properties": {
+    "items": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "required": ["followed_at", "playlist"],
+        "properties": {
+          "followed_at": { "$ref": "common.json#/$defs/timestamp" },
+          "playlist": { "$ref": "common.json#/$defs/playlist-summary" }
+        }
+      }
+    }
+  }
+}

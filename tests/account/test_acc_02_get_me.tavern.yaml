@@ -1,0 +1,112 @@
+# T-ACC-02 GET /me
+# Auth: ✓ · Covers: ACC-09, ROLE-08, G-04 · Data: owner, fresh
+---
+test_name: T-ACC-02-H1 own profile
+marks:
+  - usefixtures: [owner]
+stages:
+  - name: GET /me as owner
+    request:
+      url: "{base_url}/me"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+    response:
+      status_code: 200
+      json:
+        username: "{owner}"
+        email: "{owner.email}"
+        owned_playlist_count: !anyint
+        favorite_count: !anyint
+        role: listener
+      verify_response_with:
+        function: runlist_tests.verify:schema
+        extra_kwargs: {name: my-profile}
+---
+test_name: T-ACC-02-H2 counts of a new user
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: GET /me as fresh
+    request:
+      url: "{base_url}/me"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      json:
+        owned_playlist_count: 0
+        favorite_count: 0
+---
+test_name: T-ACC-02-H3 counts follow changes
+marks:
+  - p3
+  - usefixtures: [fresh]
+stages:
+  - name: create a first playlist
+    request:
+      url: "{base_url}/playlists"
+      method: POST
+      headers: {Authorization: "Bearer {fresh.token}"}
+      json: {name: "One {run}"}
+    response:
+      status_code: 201
+      save:
+        json: {first: playlist_id}
+  - name: create a second playlist
+    request:
+      url: "{base_url}/playlists"
+      method: POST
+      headers: {Authorization: "Bearer {fresh.token}"}
+      json: {name: "Two {run}"}
+    response:
+      status_code: 201
+  - name: favorite the first
+    request:
+      url: "{base_url}/me/following/playlists/{first}"
+      method: PUT
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+  - name: the counts
+    request:
+      url: "{base_url}/me"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 200
+      json:
+        owned_playlist_count: 2
+        favorite_count: 1
+---
+test_name: T-ACC-02-U1 no token
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/me"
+      method: GET
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}
+      verify_response_with:
+        function: runlist_tests.verify:header_contains
+        extra_kwargs: {name: WWW-Authenticate, part: Bearer}
+---
+test_name: T-ACC-02-U4 deleted account
+marks:
+  - usefixtures: [fresh]
+stages:
+  - name: delete the account
+    request:
+      url: "{base_url}/me"
+      method: DELETE
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 204
+  - name: its token no longer works (AUTH-13)
+    request:
+      url: "{base_url}/me"
+      method: GET
+      headers: {Authorization: "Bearer {fresh.token}"}
+    response:
+      status_code: 401

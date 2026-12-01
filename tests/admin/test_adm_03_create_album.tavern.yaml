@@ -1,0 +1,187 @@
+# T-ADM-03 POST /admin/albums
+# Auth: curator · Covers: ADM-05, ADM-06, ADM-11 · Data: admin_artist, {catalog.genre_id} (Rock)
+---
+test_name: T-ADM-03-H1 an album with its artists and genres
+marks:
+  - admin
+  - usefixtures: [admin, admin_artist, catalog]
+stages:
+  - name: create
+    request:
+      url: "{base_url}/admin/albums"
+      method: POST
+      headers: {Authorization: "Bearer {admin.token}"}
+      json:
+        title: "Test Album {run}"
+        artist_id: !int "{admin_artist.id}"
+        album_type: studio
+        release_date: "2003-11-17"
+        artists: [{artist_id: !int "{admin_artist.id}", role: main}]
+        genres: [{genre_id: !int "{catalog.genre_id}", is_primary: true}]
+    response:
+      status_code: 201
+      verify_response_with:
+        function: runlist_tests.verify:location
+        extra_kwargs: {template: "/api/v1/albums/<album_id>"}
+      save:
+        json: {album: album_id}
+  - name: GET shows both lists
+    request:
+      url: "{base_url}/albums/{album}"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:contains
+          extra_kwargs: {path: "artists[].artist_id", value: "{admin_artist.id}"}
+        - function: runlist_tests.verify:contains
+          extra_kwargs: {path: genres, value: Rock}
+---
+test_name: T-ADM-03-I1 two primary genres
+marks:
+  - admin
+  - usefixtures: [admin, admin_artist, catalog]
+  - known_issue("F-10")
+stages:
+  - name: two is_primary
+    request:
+      url: "{base_url}/admin/albums"
+      method: POST
+      headers: {Authorization: "Bearer {admin.token}"}
+      json:
+        title: "Two primaries {run}"
+        artist_id: !int "{admin_artist.id}"
+        artists: [{artist_id: !int "{admin_artist.id}", role: main}]
+        genres:
+          - {genre_id: !int "{catalog.genre_id}", is_primary: true}
+          - {genre_id: !int "{catalog.other_genre_id}", is_primary: true}
+    response:
+      status_code: 422
+      json:
+        error: {code: multiple_primary_genres}
+---
+test_name: T-ADM-03-I2 no primary genre (checked at commit)
+marks:
+  - admin
+  - usefixtures: [admin, admin_artist, catalog]
+stages:
+  - name: is_primary false
+    request:
+      url: "{base_url}/admin/albums"
+      method: POST
+      headers: {Authorization: "Bearer {admin.token}"}
+      json:
+        title: "No primary {run}"
+        artist_id: !int "{admin_artist.id}"
+        artists: [{artist_id: !int "{admin_artist.id}", role: main}]
+        genres: [{genre_id: !int "{catalog.genre_id}", is_primary: false}]
+    response:
+      status_code: 422
+---
+test_name: T-ADM-03-I3 unknown artist
+marks:
+  - admin
+  - usefixtures: [admin, catalog]
+stages:
+  - name: artist_id missing
+    request:
+      url: "{base_url}/admin/albums"
+      method: POST
+      headers: {Authorization: "Bearer {admin.token}"}
+      json:
+        title: "Orphan {run}"
+        artist_id: !int "{missing_id}"
+        artists: [{artist_id: !int "{missing_id}", role: main}]
+        genres: [{genre_id: !int "{catalog.genre_id}", is_primary: true}]
+    response:
+      status_code: 422
+---
+test_name: T-ADM-03-I4 release_year doesn't match release_date
+marks:
+  - admin
+  - usefixtures: [admin, admin_artist, catalog]
+  - known_issue("F-09")
+stages:
+  - name: release_year 1999, release_date 2003
+    request:
+      url: "{base_url}/admin/albums"
+      method: POST
+      headers: {Authorization: "Bearer {admin.token}"}
+      json:
+        title: "Mismatch {run}"
+        artist_id: !int "{admin_artist.id}"
+        album_type: studio
+        release_date: "2003-11-17"
+        release_year: 1999
+        artists: [{artist_id: !int "{admin_artist.id}", role: main}]
+        genres: [{genre_id: !int "{catalog.genre_id}", is_primary: true}]
+    response:
+      status_code: 422
+---
+test_name: T-ADM-03-E1 empty artists
+marks:
+  - admin
+  - usefixtures: [admin, admin_artist, catalog]
+stages:
+  - name: artists []
+    request:
+      url: "{base_url}/admin/albums"
+      method: POST
+      headers: {Authorization: "Bearer {admin.token}"}
+      json:
+        title: "No artists {run}"
+        artist_id: !int "{admin_artist.id}"
+        artists: []
+        genres: [{genre_id: !int "{catalog.genre_id}", is_primary: true}]
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {fields: [artists]}
+---
+test_name: T-ADM-03-E2 empty object
+marks:
+  - admin
+  - usefixtures: [admin]
+stages:
+  - name: empty object
+    request:
+      url: "{base_url}/admin/albums"
+      method: POST
+      headers: {Authorization: "Bearer {admin.token}"}
+      json: {}
+    response:
+      status_code: 422
+      verify_response_with:
+        function: runlist_tests.verify:invalid_fields
+        extra_kwargs: {fields: [title, artist_id]}
+---
+test_name: T-ADM-03-F1 listener
+marks:
+  - admin
+  - usefixtures: [stranger]
+stages:
+  - name: as stranger
+    request:
+      url: "{base_url}/admin/albums"
+      method: POST
+      headers: {Authorization: "Bearer {stranger.token}"}
+      json: {title: x, artist_id: 1}
+    response:
+      status_code: 403
+      json:
+        error: {code: forbidden}
+---
+test_name: T-ADM-03-U1 no token
+marks:
+  - admin
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/admin/albums"
+      method: POST
+      json: {title: x, artist_id: 1}
+    response:
+      status_code: 401
+      json:
+        error: {code: unauthorized}

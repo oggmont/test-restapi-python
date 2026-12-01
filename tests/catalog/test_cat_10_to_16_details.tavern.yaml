@@ -1,0 +1,284 @@
+# T-CAT-10 GET /tracks/{id} · T-CAT-11 GET /songs/{id} · T-CAT-12 GET /songs/{id}/recordings
+# T-CAT-13 GET /people/{id} · T-CAT-14 GET /genres · T-CAT-15 GET /genres/{id}/albums · T-CAT-16 GET /labels/{slug}
+# Auth: – · Covers: CAT-09 to CAT-16. Read-only detail pages, one block per endpoint.
+#
+# ------------------------------------------------------------------ T-CAT-10 GET /tracks/{id}
+---
+test_name: T-CAT-10-H1 track details
+marks:
+  - usefixtures: [catalog]
+stages:
+  - name: anon, {catalog.t2}
+    request:
+      url: "{base_url}/tracks/{catalog.t2}"
+      method: GET
+    response:
+      status_code: 200
+      json:
+        track_id: !int "{catalog.t2}"
+        name: Something
+        song: {song_id: !int "{catalog.song_id}"}
+        album: {title: Abbey Road}
+        artist: {slug: the-beatles}
+        composer: !re_search George Harrison
+      verify_response_with:
+        function: runlist_tests.verify:schema
+        extra_kwargs: {name: track-detail}
+---
+test_name: T-CAT-10-N1 unknown track
+stages:
+  - name: missing ID
+    request:
+      url: "{base_url}/tracks/{missing_id}"
+      method: GET
+    response:
+      status_code: 404
+---
+test_name: T-CAT-10-I1 wrong type
+stages:
+  - name: /tracks/abc
+    request:
+      url: "{base_url}/tracks/abc"
+      method: GET
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+# ------------------------------------------------------------------ T-CAT-11 GET /songs/{id}
+---
+test_name: T-CAT-11-H1 song with credits
+marks:
+  - usefixtures: [catalog]
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/songs/{catalog.song_id}"
+      method: GET
+    response:
+      status_code: 200
+      json:
+        title: Something
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: song-detail}
+        - function: runlist_tests.verify:item_has
+          extra_kwargs: {path: credits, where: {name: George Harrison}, has: {role: writer}}
+---
+test_name: T-CAT-11-N1 unknown song
+stages:
+  - name: missing ID
+    request:
+      url: "{base_url}/songs/{missing_id}"
+      method: GET
+    response:
+      status_code: 404
+---
+test_name: T-CAT-11-I1 wrong type
+stages:
+  - name: /songs/abc
+    request:
+      url: "{base_url}/songs/abc"
+      method: GET
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+# ------------------------------------------------------------------ T-CAT-12 GET /songs/{id}/recordings
+---
+test_name: T-CAT-12-H1 every recording
+marks:
+  - usefixtures: [catalog]
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/songs/{catalog.song_id}/recordings"
+      method: GET
+    response:
+      status_code: 200
+      json:
+        song:
+          song_id: !int "{catalog.song_id}"
+          credits: !anylist
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: recordings}
+        - function: runlist_tests.verify:item_has
+          extra_kwargs: {where: {track_id: "{catalog.t2}"}, has: {album_title: Abbey Road, release_year: 1969}}
+---
+test_name: T-CAT-12-N1 unknown song
+stages:
+  - name: missing ID
+    request:
+      url: "{base_url}/songs/{missing_id}/recordings"
+      method: GET
+    response:
+      status_code: 404
+---
+test_name: T-CAT-12-I1 wrong type
+stages:
+  - name: /songs/abc/recordings
+    request:
+      url: "{base_url}/songs/abc/recordings"
+      method: GET
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+# ------------------------------------------------------------------ T-CAT-13 GET /people/{id}
+---
+test_name: T-CAT-13-H1 person page
+marks:
+  - usefixtures: [catalog]
+stages:
+  - name: anon, George Harrison
+    request:
+      url: "{base_url}/people/{catalog.person_id}"
+      method: GET
+    response:
+      status_code: 200
+      json:
+        name: George Harrison
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: person-detail}
+        - function: runlist_tests.verify:contains
+          extra_kwargs: {path: "bands[].artist.name", value: The Beatles}
+        - function: runlist_tests.verify:contains
+          extra_kwargs: {path: "credits[].title", value: Something}
+---
+test_name: T-CAT-13-N1 unknown person
+stages:
+  - name: missing ID
+    request:
+      url: "{base_url}/people/{missing_id}"
+      method: GET
+    response:
+      status_code: 404
+---
+test_name: T-CAT-13-I1 wrong type
+stages:
+  - name: /people/abc
+    request:
+      url: "{base_url}/people/abc"
+      method: GET
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+# ------------------------------------------------------------------ T-CAT-14 GET /genres
+---
+test_name: T-CAT-14-H1 genre tree
+stages:
+  - name: anon
+    request:
+      url: "{base_url}/genres"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: genre-tree}
+        - function: runlist_tests.verify:contains
+          extra_kwargs: {path: "[].name", value: Rock}
+        - function: runlist_tests.verify:every_has
+          extra_kwargs: {path: "@", keys: [genre_id, name, children]}
+        - function: runlist_tests.verify:tree_ids_distinct
+# ------------------------------------------------------------------ T-CAT-15 GET /genres/{id}/albums
+---
+test_name: T-CAT-15-H1 albums in a genre and its subgenres
+marks:
+  - usefixtures: [catalog]
+stages:
+  - name: anon, Rock (every page)
+    request:
+      url: "{base_url}/genres/{catalog.genre_id}/albums?limit=100"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: album-page}
+        - function: runlist_tests.verify:paged
+          extra_kwargs: {limit: 100}
+        - function: runlist_tests.verify:paged_contains
+          extra_kwargs: {path: "items[].album_id", value: "{catalog.album_id}"}
+---
+test_name: T-CAT-15-H2 primary genre only, a subset
+marks:
+  - usefixtures: [catalog]
+stages:
+  - name: all
+    request:
+      url: "{base_url}/genres/{catalog.genre_id}/albums"
+      method: GET
+    response:
+      status_code: 200
+      save:
+        json: {all_total: total}
+  - name: primary_only=true
+    request:
+      url: "{base_url}/genres/{catalog.genre_id}/albums?primary_only=true"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:at_most
+        extra_kwargs: {path: total, other: "{all_total}"}
+---
+test_name: T-CAT-15-N1 unknown genre
+stages:
+  - name: missing ID
+    request:
+      url: "{base_url}/genres/{missing_id}/albums"
+      method: GET
+    response:
+      status_code: 404
+---
+test_name: T-CAT-15-I1 wrong type
+marks:
+  - usefixtures: [catalog]
+stages:
+  - name: /genres/abc/albums
+    request:
+      url: "{base_url}/genres/abc/albums"
+      method: GET
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+  - name: primary_only=maybe
+    request:
+      url: "{base_url}/genres/{catalog.genre_id}/albums?primary_only=maybe"
+      method: GET
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+# ------------------------------------------------------------------ T-CAT-16 GET /labels/{slug}
+---
+test_name: T-CAT-16-H1 label with its albums
+marks:
+  - usefixtures: [catalog]
+stages:
+  - name: anon, {catalog.label_slug}
+    request:
+      url: "{base_url}/labels/{catalog.label_slug}"
+      method: GET
+    response:
+      status_code: 200
+      json:
+        name: Apple
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: label-detail}
+        - function: runlist_tests.verify:contains
+          extra_kwargs: {path: "albums.items[].title", value: Abbey Road}
+---
+test_name: T-CAT-16-N1 unknown label
+stages:
+  - name: missing slug
+    request:
+      url: "{base_url}/labels/{missing}"
+      method: GET
+    response:
+      status_code: 404

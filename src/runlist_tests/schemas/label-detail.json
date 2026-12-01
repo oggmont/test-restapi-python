@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/label-detail.json",
+  "title": "GET /labels/{slug}: the label with its albums",
+  "type": "object",
+  "required": ["label_id", "name", "slug", "albums"],
+  "properties": {
+    "label_id": { "$ref": "common.json#/$defs/id" },
+    "name": { "type": "string" },
+    "slug": { "type": "string" },
+    "country_code": { "$ref": "common.json#/$defs/country" },
+    "albums": {
+      "allOf": [ { "$ref": "common.json#/$defs/page" } ],
+      "properties": { "items": { "items": { "$ref": "common.json#/$defs/album-card" } } }
+    }
+  }
+}

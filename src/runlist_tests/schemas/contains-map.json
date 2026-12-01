@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/contains-map.json",
+  "title": "GET /me/tracks/contains?ids=: track ID → liked",
+  "type": "object",
+  "minProperties": 1,
+  "propertyNames": { "pattern": "^[1-9][0-9]*$" },
+  "additionalProperties": { "type": "boolean" }
+}

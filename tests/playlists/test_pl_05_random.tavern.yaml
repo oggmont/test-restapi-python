@@ -1,0 +1,118 @@
+# T-PL-05 GET /playlists/random
+# Auth: – / ✓ · Covers: G-06 · Data: pl_public, stranger
+---
+test_name: T-PL-05-H1 random public playlists, anon
+stages:
+  - name: limit=5
+    request:
+      url: "{base_url}/playlists/random"
+      method: GET
+      params: {limit: 5}
+    response:
+      status_code: 200
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: playlist-sample}
+        - function: runlist_tests.verify:count
+          extra_kwargs: {path: items, at_most: 5}
+        - function: runlist_tests.verify:every
+          extra_kwargs: {path: items, key: visibility, value: public}
+        - function: runlist_tests.verify:no_key
+          extra_kwargs: {path: "@", key: total}
+---
+test_name: T-PL-05-H2 excludes the caller's own playlists and favorites
+marks:
+  - usefixtures: [owner, pl_public]
+stages:
+  - name: as owner, limit=100
+    request:
+      url: "{base_url}/playlists/random"
+      method: GET
+      headers: {Authorization: "Bearer {owner.token}"}
+      params: {limit: 100}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:not_contains
+        extra_kwargs: {path: "items[].playlist_id", value: "{pl_public}"}
+---
+test_name: T-PL-05-H3 other users' public playlists
+marks:
+  - usefixtures: [stranger, pl_public]
+stages:
+  - name: as stranger, limit=100
+    request:
+      url: "{base_url}/playlists/random"
+      method: GET
+      headers: {Authorization: "Bearer {stranger.token}"}
+      params: {limit: 100}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:contains
+        extra_kwargs: {path: "items[].playlist_id", value: "{pl_public}"}
+---
+test_name: T-PL-05-H4 exclude
+marks:
+  - usefixtures: [stranger, pl_public]
+stages:
+  - name: as stranger, exclude pl_public
+    request:
+      url: "{base_url}/playlists/random"
+      method: GET
+      headers: {Authorization: "Bearer {stranger.token}"}
+      params: {limit: 100, exclude: "{pl_public}"}
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:not_contains
+        extra_kwargs: {path: "items[].playlist_id", value: "{pl_public}"}
+---
+test_name: T-PL-05-H5 default limit
+stages:
+  - name: anon, no parameters
+    request:
+      url: "{base_url}/playlists/random"
+      method: GET
+    response:
+      status_code: 200
+      verify_response_with:
+        function: runlist_tests.verify:count
+        extra_kwargs: {path: items, at_most: 12}
+---
+test_name: T-PL-05-I1 limit out of range
+marks:
+  - parametrize:
+      key: limit
+      vals: [0, 101]
+stages:
+  - name: limit={limit}
+    request:
+      url: "{base_url}/playlists/random?limit={limit}"
+      method: GET
+    response:
+      status_code: 422
+---
+test_name: T-PL-05-I2 wrong type
+marks:
+  - parametrize:
+      key: query
+      vals: [limit=abc, exclude=abc]
+stages:
+  - name: "?{query}"
+    request:
+      url: "{base_url}/playlists/random?{query}"
+      method: GET
+    response:
+      status_code: 400
+      json:
+        error: {code: bad_request}
+---
+test_name: T-PL-05-E1 empty exclude (design row "E")
+stages:
+  - name: exclude=
+    request:
+      url: "{base_url}/playlists/random?exclude="
+      method: GET
+    response:
+      status_code: 200

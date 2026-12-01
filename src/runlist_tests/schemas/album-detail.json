@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/album-detail.json",
+  "title": "GET /albums/{id} and /artists/{slug}/albums/{album_slug}",
+  "allOf": [ { "$ref": "common.json#/$defs/album-card" } ],
+  "required": ["label", "artists", "track_count", "duration_ms"],
+  "properties": {
+    "label": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": ["label_id", "name", "slug"],
+          "properties": {
+            "label_id": { "$ref": "common.json#/$defs/id" },
+            "name": { "type": "string" },
+            "slug": { "type": "string" }
+          }
+        },
+        { "type": "null" }
+      ]
+    },
+    "artists": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "slug", "role"],
+        "properties": {
+          "artist_id": { "$ref": "common.json#/$defs/id" },
+          "name": { "type": "string" },
+          "slug": { "type": "string" },
+          "role": { "type": "string" }
+        }
+      }
+    },
+    "upc": { "$ref": "common.json#/$defs/nullable-string" },
+    "is_saved_by_me": { "type": "boolean" }
+  }
+}

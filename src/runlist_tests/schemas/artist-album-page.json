@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://runlist.test/schemas/artist-album-page.json",
+  "title": "GET /artists/{slug}/albums: album cards with the artist's role",
+  "allOf": [ { "$ref": "common.json#/$defs/page" } ],
+  "properties": {
+    "items": {
+      "items": {
+        "allOf": [ { "$ref": "common.json#/$defs/album-card" } ],
+        "required": ["role"]
+      }
+    }
+  }
+}

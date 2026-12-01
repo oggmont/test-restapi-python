@@ -1,0 +1,49 @@
+# T-PLT-02 GET /playlists/shared/{share_token}/tracks
+# Auth: – · Covers: PL-18
+---
+test_name: T-PLT-02-H1 entries by share link
+marks:
+  - usefixtures: [pl_public, catalog]
+stages:
+  - name: anon, pl_public's token
+    request:
+      url: "{base_url}/playlists/shared/{pl_public.share_token}/tracks"
+      method: GET
+    response:
+      status_code: 200
+      json:
+        playlist_id: !int "{pl_public.id}"
+      verify_response_with:
+        - function: runlist_tests.verify:schema
+          extra_kwargs: {name: playlist-tracks-page}
+        - function: runlist_tests.verify:track_order
+          extra_kwargs: {expected: ["{catalog.t1}", "{catalog.t2}", "{catalog.t3}"]}
+---
+test_name: T-PLT-02-N1 a private playlist's link
+marks:
+  - usefixtures: [pl_private]
+stages:
+  - name: pl_private's token
+    request:
+      url: "{base_url}/playlists/shared/{pl_private.share_token}/tracks"
+      method: GET
+    response:
+      status_code: 404
+---
+test_name: T-PLT-02-N1b unknown token
+stages:
+  - name: a random UUID
+    request:
+      url: "{base_url}/playlists/shared/3f1c2b7e-0000-4000-8000-{run}{run}/tracks"
+      method: GET
+    response:
+      status_code: 404
+---
+test_name: T-PLT-02-I1 malformed token
+stages:
+  - name: abc
+    request:
+      url: "{base_url}/playlists/shared/abc/tracks"
+      method: GET
+    response:
+      status_code: 404
