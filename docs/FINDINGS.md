@@ -1,6 +1,6 @@
 # Findings: where the API differs from the design
 
-Where the API differs from its design ([API-Test-Design.md](https://github.com/oggmont/design-system-runlist/blob/main/API-Test-Design.md), [API-Design.md](https://github.com/oggmont/design-system-runlist/blob/main/API-Design.md)). The IDs are shared by the four API suites ([test-restapi-java](https://github.com/oggmont/test-restapi-java), [-javascript](https://github.com/oggmont/test-restapi-javascript), [-python](https://github.com/oggmont/test-restapi-python), [-robot](https://github.com/oggmont/test-restapi-robot)), which found the same differences independently.
+Where the API differs from its design ([API-Test-Design.md](https://github.com/oggmont/design-system-runlist/blob/main/API-Test-Design.md), [API-Design.md](https://github.com/oggmont/design-system-runlist/blob/main/API-Design.md)). The IDs are shared by the API suites that implement the same design (this one and [test-restapi-java](https://github.com/oggmont/test-restapi-java), among others), which found the same differences independently.
 
 Each finding has a test that keeps asserting the **design** ([API-Test-Design.md](https://github.com/oggmont/design-system-runlist/blob/main/API-Test-Design.md), [API-Design.md](https://github.com/oggmont/design-system-runlist/blob/main/API-Design.md)) and carries the mark `known_issue("F-nn")`. The plugin runs these as **strict xfail**:
 
