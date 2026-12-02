@@ -135,7 +135,7 @@ Read in this order: environment variable, `.env`, default.
 | Name | Default | Meaning |
 |---|---|---|
 | `BASE_URL` | `http://localhost:8081/api/v1` | The API under test. Dev hosts only. |
-| `APP_ADMIN_USERNAME` | – | The seed's super user (`oscargm`), for the admin tests |
+| `APP_ADMIN_USERNAME` | – | The seed's super user, for the admin tests |
 | `APP_ADMIN_PASSWORD` | – | Its password, as in the API's `.env`. Without it, admin tests skip. |
 | `APP_JWT_ACCESS_TOKEN_TTL` | – | Set it (e.g. `1m`) only when the API runs with the same short TTL; enables X-09 |
 | `KNOWN_ISSUES` | `xfail` | `fail`: known differences fail (same as `--known-issues=fail`) |

@@ -51,7 +51,7 @@ def test_dev_hosts_are_allowed(url: str) -> None:
     "url",
     [
         "https://runlist-api-123456789012.us-central1.run.app/api/v1",  # prod (Cloud Run)
-        "http://10.128.0.10:8080/api/v1",  # prod's private network
+        "http://10.0.0.5:8080/api/v1",  # a private network address
         "http://localhost.evil.example/api/v1",
         "ftp://localhost/api/v1",
         "localhost:8081/api/v1",
