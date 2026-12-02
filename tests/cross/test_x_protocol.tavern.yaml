@@ -144,7 +144,6 @@ stages:
 test_name: X-11b CORS, another origin gets no Access-Control-Allow-Origin, and an error envelope
 marks:
   - p3
-  - known_issue("F-05")
 stages:
   - name: preflight from https://evil.example
     request:

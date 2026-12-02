@@ -116,7 +116,6 @@ stages:
 test_name: T-COL-01-U1 no token
 marks:
   - usefixtures: [pl_public]
-  - known_issue("F-06")
 stages:
   - name: anon
     request:

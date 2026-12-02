@@ -93,7 +93,6 @@ stages:
 test_name: T-AUTH-02-I3 an access token instead of a refresh token
 marks:
   - usefixtures: [fresh]
-  - known_issue("F-02")
 stages:
   - name: refresh with the access token
     request:

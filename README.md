@@ -79,7 +79,7 @@ stages:
 
 ## What the tests found
 
-Ten places where the API differs from its design, from a misnamed field to wrong-type paging parameters answering `422` instead of `400`; the same ten the Java suite found. Each is described in [docs/FINDINGS.md](docs/FINDINGS.md) with the request, the answer and a proposed fix, along with what the API answered to the design's open questions.
+The suite asserts the design, so where the API differs a test fails on purpose and is tracked as a known issue instead of being bent to the API. It found ten such differences, from a misnamed field to wrong-type paging parameters answering `422` instead of `400`, each written up in [docs/FINDINGS.md](docs/FINDINGS.md) with the request, the answer and the document it contradicts. Nine have since been fixed in the API or settled in the design; one is still open (F-04: anonymous calls to unknown routes get `401`).
 
 ## Layout
 

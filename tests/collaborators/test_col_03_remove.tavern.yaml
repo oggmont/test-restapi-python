@@ -104,7 +104,6 @@ stages:
 test_name: T-COL-03-N1b the user isn't a collaborator (Q-T-04)
 marks:
   - usefixtures: [pl_fresh, owner, stranger]
-  - known_issue("F-07")
 stages:
   - name: remove stranger
     request:
@@ -112,7 +111,7 @@ stages:
       method: DELETE
       headers: {Authorization: "Bearer {owner.token}"}
     response:
-      status_code: 404
+      status_code: 204
 ---
 test_name: T-COL-03-N2 stranger, private
 marks:

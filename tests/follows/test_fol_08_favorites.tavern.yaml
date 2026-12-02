@@ -4,7 +4,6 @@
 test_name: T-FOL-08-H1 favorites, oldest first by default
 marks:
   - usefixtures: [fresh_cab]
-  - known_issue("F-08")
 stages:
   - name: default order
     request:

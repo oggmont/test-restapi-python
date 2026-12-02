@@ -41,7 +41,6 @@ test_name: T-ADM-03-I1 two primary genres
 marks:
   - admin
   - usefixtures: [admin, admin_artist, catalog]
-  - known_issue("F-10")
 stages:
   - name: two is_primary
     request:
@@ -100,7 +99,6 @@ test_name: T-ADM-03-I4 release_year doesn't match release_date
 marks:
   - admin
   - usefixtures: [admin, admin_artist, catalog]
-  - known_issue("F-09")
 stages:
   - name: release_year 1999, release_date 2003
     request:

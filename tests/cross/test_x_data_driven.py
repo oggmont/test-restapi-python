@@ -97,7 +97,6 @@ def test_x08_out_of_range(api: Api, run_data: RunData, paged: PagedList, query: 
 
 
 @pytest.mark.case("X-08")
-@pytest.mark.known_issue("F-03")
 @pytest.mark.parametrize("paged", PAGED_LISTS, ids=str)
 def test_x08_limit_of_the_wrong_type(api: Api, run_data: RunData, paged: PagedList) -> None:
     """X-08 ``limit=abc`` → ``400 bad_request`` (API-Design.md, Pagination)."""

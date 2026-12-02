@@ -27,7 +27,6 @@ stages:
 test_name: T-AUTH-01-H1b the refresh token's lifetime is refresh_expires_in, 14 days
 marks:
   - usefixtures: [fresh]
-  - known_issue("F-01")
 stages:
   - name: log in
     request:
